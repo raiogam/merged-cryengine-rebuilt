@@ -67,22 +67,25 @@ people you do not trust.
 |---|---|---|
 | C interface between engine and C# | `Code/Include/OpenCryBridge/BridgeAbi.h` | works |
 | .NET host, no link-time dependency | `Code/Source/Host` | works |
-| Logging, console commands, variables through CryCommon | `Code/Source/Cry` | checked against O3DE headers |
-| Creating entities, debug lines, collision geometry | `Code/Source/World` | checked against O3DE headers |
-| O3DE system component and C# Script component | `Code/Source/Clients` | checked against O3DE headers |
+| Logging, console commands, variables through CryCommon | `Code/Source/Cry` | checked: compiles in O3DE |
+| Creating entities, debug lines, collision geometry | `Code/Source/World` | checked: compiles in O3DE |
+| O3DE system component and C# Script component | `Code/Source/Clients` | checked: compiles in O3DE |
 | Lifecycle, properties, Roslyn builds, hot reload | `Managed/OpenCry.Managed` | works |
 | s&box style `Component` and `GameObject`, unit conversion | `Managed/OpenCry.Sandbox` | works |
 | `Navigation` on the s&box navigation library | `Managed/OpenCry.Sandbox` | works |
 | s&box panels: Razor, SCSS, layout, input, text | `Managed/OpenCry.UI` | works, painted on the CPU with Skia |
-| Showing the panels through LyShine | `../OpenCryBridgeUi` | checked against O3DE headers |
+| Showing the panels through LyShine | `../OpenCryBridgeUi` | checked: compiles in O3DE |
 | Open stand-in for the closed ActionGraphs metadata | `Managed/OpenGraph.Metadata` | works; graphs do not run |
 | s&box sources, pinned commit, and their importer | `External/sbox`, `Scripts/import_sbox.py` | works |
 | s&box scene and prefab converter | `Scripts/convert_scene.py` | works; not yet opened in the Editor |
 | Header catalog, detection and installer | `Headers`, `Code/Include/OpenHeaders` | works |
 
 "Works" means covered by the tests in `Tests`, which run the real .NET runtime against a small fake
-world. "Checked" means the compiler accepts it with the real O3DE headers, and nothing more.
-**The Gems have not been built or run inside a full O3DE build yet**, and not on Windows.
+world. "Checked" means less, see here:
+
+**Tried in a full O3DE build, on Linux only:** all Gems compile and link with the game and server launchers (clang, profile).
+The game launcher starts .NET, and compiles and loads the scripts.
+**Not tried yet:** scripts and panels in a running level, the comics effect in Atom, the Editor, and Windows.
 
 ### Panels
 
@@ -153,7 +156,7 @@ Gem starts it, so no reports are sent.
 
 Suggested order for what comes next:
 
-1. Build and run the Gems in O3DE. Fix what that shows.
+1. Run a level with them in O3DE, in the Editor and on Windows. Fix what that shows.
 2. Inspector: list classes and typed properties using `DescribeScripts`.
 3. Audio, animation, and spawning prefabs from C#.
 4. Networked properties over the Multiplayer Gem.

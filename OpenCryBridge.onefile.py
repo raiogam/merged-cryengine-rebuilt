@@ -2684,7 +2684,7 @@ namespace OpenCryBridge
     {
         m_cry.Connect();
         const AZStd::string runtime = Setting(RuntimeDirectoryKey);
-        if (!m_host.Start(std::filesystem::u8path(runtime.c_str()), MakeHostApi()))
+        if (!m_host.Start(std::filesystem::path(reinterpret_cast<const char8_t*>(runtime.c_str())), MakeHostApi()))
         {
             AZ_Warning("C#", false, "C# is off: %s", m_host.Error().c_str());
             return;
@@ -5916,6 +5916,8 @@ public sealed record GameObject(Entity Entity) : IValid
     }
 
     /// <summary>Creates an empty O3DE entity. It has a transform and can hold scripts.</summary>
+    public static GameObject Create(string name, Vector3 position) => Create(name, new Transform(position));
+
     public static GameObject Create(string name, Transform? transform = null) =>
         new(Engine.CreateEntity(name, Units.ToO3de(transform ?? Transform.Zero)));
 
@@ -7288,22 +7290,25 @@ people you do not trust.
 |---|---|---|
 | C interface between engine and C# | `Code/Include/OpenCryBridge/BridgeAbi.h` | works |
 | .NET host, no link-time dependency | `Code/Source/Host` | works |
-| Logging, console commands, variables through CryCommon | `Code/Source/Cry` | checked against O3DE headers |
-| Creating entities, debug lines, collision geometry | `Code/Source/World` | checked against O3DE headers |
-| O3DE system component and C# Script component | `Code/Source/Clients` | checked against O3DE headers |
+| Logging, console commands, variables through CryCommon | `Code/Source/Cry` | checked: compiles in O3DE |
+| Creating entities, debug lines, collision geometry | `Code/Source/World` | checked: compiles in O3DE |
+| O3DE system component and C# Script component | `Code/Source/Clients` | checked: compiles in O3DE |
 | Lifecycle, properties, Roslyn builds, hot reload | `Managed/OpenCry.Managed` | works |
 | s&box style `Component` and `GameObject`, unit conversion | `Managed/OpenCry.Sandbox` | works |
 | `Navigation` on the s&box navigation library | `Managed/OpenCry.Sandbox` | works |
 | s&box panels: Razor, SCSS, layout, input, text | `Managed/OpenCry.UI` | works, painted on the CPU with Skia |
-| Showing the panels through LyShine | `../OpenCryBridgeUi` | checked against O3DE headers |
+| Showing the panels through LyShine | `../OpenCryBridgeUi` | checked: compiles in O3DE |
 | Open stand-in for the closed ActionGraphs metadata | `Managed/OpenGraph.Metadata` | works; graphs do not run |
 | s&box sources, pinned commit, and their importer | `External/sbox`, `Scripts/import_sbox.py` | works |
 | s&box scene and prefab converter | `Scripts/convert_scene.py` | works; not yet opened in the Editor |
 | Header catalog, detection and installer | `Headers`, `Code/Include/OpenHeaders` | works |
 
 "Works" means covered by the tests in `Tests`, which run the real .NET runtime against a small fake
-world. "Checked" means the compiler accepts it with the real O3DE headers, and nothing more.
-**The Gems have not been built or run inside a full O3DE build yet**, and not on Windows.
+world. "Checked" means less, see here:
+
+**Tried in a full O3DE build, on Linux only:** all Gems compile and link with the game and server launchers (clang, profile).
+The game launcher starts .NET, and compiles and loads the scripts.
+**Not tried yet:** scripts and panels in a running level, the comics effect in Atom, the Editor, and Windows.
 
 ### Panels
 
@@ -7374,7 +7379,7 @@ Gem starts it, so no reports are sent.
 
 Suggested order for what comes next:
 
-1. Build and run the Gems in O3DE. Fix what that shows.
+1. Run a level with them in O3DE, in the Editor and on Windows. Fix what that shows.
 2. Inspector: list classes and typed properties using `DescribeScripts`.
 3. Audio, animation, and spawning prefabs from C#.
 4. Networked properties over the Multiplayer Gem.
@@ -9107,6 +9112,7 @@ ly_add_target(
             Source
     BUILD_DEPENDENCIES
         PRIVATE
+            AZ::AzCore
             AZ::AzFramework
             Legacy::CryCommon
             Gem::Atom_RPI.Public
@@ -10291,6 +10297,7 @@ ly_add_target(
             Source
     BUILD_DEPENDENCIES
         PRIVATE
+            AZ::AzCore
             AZ::AzFramework
             Gem::Atom_RPI.Public
 )
@@ -10433,7 +10440,7 @@ FILES['OpenCryCommunity/Code/Source/ComicsPass.cpp'] = '''
 
 namespace OpenCryCommunity
 {
-    // The defaults are those of the original shader.
+    // The defaults are those of the original shader, except the edge threshold. Its 0.6 found hardly any outlines.
     AZ_CVAR(bool, r_comics, false, nullptr, AZ::ConsoleFunctorFlags::Null, "Draws the game like an inked comic");
     AZ_CVAR(float, r_comicsBlend, 1.0f, nullptr, AZ::ConsoleFunctorFlags::Null, "How strong the comics style is, 0 to 1");
     AZ_CVAR(float, r_comicsLevels, 4.0f, nullptr, AZ::ConsoleFunctorFlags::Null, "Comics: number of brightness steps, 2 or more");
@@ -10441,7 +10448,7 @@ namespace OpenCryCommunity
     AZ_CVAR(float, r_comicsHatching, 0.85f, nullptr, AZ::ConsoleFunctorFlags::Null, "Comics: strength of the pen strokes in dark areas");
     AZ_CVAR(float, r_comicsOutline, 0.55f, nullptr, AZ::ConsoleFunctorFlags::Null, "Comics: darkness of the outlines");
     AZ_CVAR(float, r_comicsOutlineWidth, 1.35f, nullptr, AZ::ConsoleFunctorFlags::Null, "Comics: width of the outlines in pixels");
-    AZ_CVAR(float, r_comicsEdgeThreshold, 0.6f, nullptr, AZ::ConsoleFunctorFlags::Null, "Comics: a lower value finds more outlines");
+    AZ_CVAR(float, r_comicsEdgeThreshold, 0.05f, nullptr, AZ::ConsoleFunctorFlags::Null, "Comics: a lower value finds more outlines");
     AZ_CVAR(AZ::Color, r_comicsTint, AZ::Color(1.0f, 1.0f, 1.0f, 0.0f), nullptr, AZ::ConsoleFunctorFlags::Null,
         "Comics: tint, where alpha is its strength");
 
@@ -13879,6 +13886,10 @@ that are really open source, ported to O3DE. No Crytek code, no FMOD, no Oculus 
 Copy the folder into the `Gems` folder of O3DE and enable `OpenCryCommunity` for your project.
 `OpenCryBridge/Scripts/setup.py` does it too. The effect adds its passes after `PostProcessPass` in every main pipeline
 that has one. No pipeline file changes. The effect limits colors to 0 to 1, so it is not for HDR displays.
+
+On a test picture the ported shader gives the same pixels as the original without CryEngine's voxel lighting. The default
+edge threshold is lower, because the original one draws hardly any outlines: set `r_comicsEdgeThreshold 0.6` for that look.
+The Gem builds with O3DE on Linux. The effect has **not been seen in a running game yet**, nor the themes in the Editor.
 
 ## What was left out, and why
 

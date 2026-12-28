@@ -19,4 +19,4 @@ O3DE owns the world. Its own CryEngine-derived layers, CryCommon and LyShine, ar
 4. Rebuild the project.
 
 Details, limits and what is still untested: [Gems/OpenCryBridge/README.md](Gems/OpenCryBridge/README.md).
-**The Gems have not been built inside a full O3DE build yet.**
+The Gems build with O3DE on Linux, and its game launcher loads the C# scripts. A running level, the Editor and Windows are **not tested yet**.

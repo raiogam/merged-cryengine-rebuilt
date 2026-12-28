@@ -13,6 +13,10 @@ Copy the folder into the `Gems` folder of O3DE and enable `OpenCryCommunity` for
 `OpenCryBridge/Scripts/setup.py` does it too. The effect adds its passes after `PostProcessPass` in every main pipeline
 that has one. No pipeline file changes. The effect limits colors to 0 to 1, so it is not for HDR displays.
 
+On a test picture the ported shader gives the same pixels as the original without CryEngine's voxel lighting. The default
+edge threshold is lower, because the original one draws hardly any outlines: set `r_comicsEdgeThreshold 0.6` for that look.
+The Gem builds with O3DE on Linux. The effect has **not been seen in a running game yet**, nor the themes in the Editor.
+
 ## What was left out, and why
 
 The MIT license in that repository covers what its authors wrote. Its own README says the engine stays under Crytek's

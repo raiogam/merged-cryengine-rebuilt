@@ -57,6 +57,8 @@ public sealed record GameObject(Entity Entity) : IValid
     }
 
     /// <summary>Creates an empty O3DE entity. It has a transform and can hold scripts.</summary>
+    public static GameObject Create(string name, Vector3 position) => Create(name, new Transform(position));
+
     public static GameObject Create(string name, Transform? transform = null) =>
         new(Engine.CreateEntity(name, Units.ToO3de(transform ?? Transform.Zero)));
 
