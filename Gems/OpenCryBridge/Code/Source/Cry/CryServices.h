@@ -3,6 +3,8 @@
 
 #include <OpenCryBridge/BridgeAbi.h>
 
+#include <AzCore/std/containers/map.h>
+#include <AzCore/std/functional.h>
 #include <AzCore/std/optional.h>
 #include <AzCore/std/string/string.h>
 #include <CrySystemBus.h>
@@ -22,10 +24,18 @@ namespace OpenCryBridge
         bool Execute(const char* command) const;
         AZStd::optional<AZStd::string> GetVariable(const char* name) const;
 
+        //! Adds a console command that is sent to the handler as a whole line. Before CrySystem is up it
+        //! is remembered. False when the name belongs to someone else.
+        bool AddCommand(const char* name, const char* help);
+        void SetCommandHandler(AZStd::function<void(const char* line)> handler);
+
     private:
         void OnCrySystemInitialized(ISystem& system, const SSystemInitParams& parameters) override;
         void OnCrySystemShutdown(ISystem& system) override;
 
+        bool Register(const AZStd::string& name, const AZStd::string& help) const;
+
         ISystem* m_system = nullptr;
+        AZStd::map<AZStd::string, AZStd::string> m_commands; // name to help
     };
 } // namespace OpenCryBridge

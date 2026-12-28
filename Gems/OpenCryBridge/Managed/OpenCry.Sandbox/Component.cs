@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 //
 // An independent, small implementation of the component style that s&box scripts are written in,
-// backed by O3DE entities. It covers lifecycle, transforms, lookup, traces, input and rigid body
-// velocity. It is not the s&box scene system: networking, prefabs and rendering calls are absent.
+// backed by O3DE entities. It covers lifecycle, objects, transforms, lookup, traces, input and rigid
+// body velocity. Navigation.cs and DebugDraw.cs add paths and debug lines, and OpenCry.UI adds panels. It is not the s&box scene system: networking, prefabs and rendering calls are absent.
 using OpenCry;
 
 namespace Sandbox;
@@ -55,6 +55,18 @@ public sealed record GameObject(Entity Entity) : IValid
         get => LocalTransform.Rotation;
         set => LocalTransform = LocalTransform with { Rotation = value };
     }
+
+    /// <summary>Creates an empty O3DE entity. It has a transform and can hold scripts.</summary>
+    public static GameObject Create(string name, Transform? transform = null) =>
+        new(Engine.CreateEntity(name, Units.ToO3de(transform ?? Transform.Zero)));
+
+    /// <summary>Removes the object and its children at the end of the frame.</summary>
+    public void Destroy() => Entity.Destroy();
+
+    /// <summary>Keeps the world transform. Null detaches.</summary>
+    public void SetParent(GameObject? parent) => Entity.SetParent(parent?.Entity ?? default);
+
+    public T AddComponent<T>() where T : Component => Entity.AddBehaviour<T>();
 
     public T? GetComponent<T>() where T : class => Entity.GetBehaviour<T>();
     public IEnumerable<T> GetComponents<T>() where T : class => Entity.GetBehaviours<T>();
@@ -125,7 +137,11 @@ public static class Input
 
     public static void Bind(string action, string channel) => Actions[action] = channel;
 
-    public static bool Down(string action) => Engine.GetInput(Actions.GetValueOrDefault(action, action)) > 0.5f;
+    public static bool Down(string action)
+    {
+        var channel = Actions.GetValueOrDefault(action, action);
+        return !(Engine.KeyboardTaken && channel.StartsWith("keyboard_")) && Engine.GetInput(channel) > 0.5f;
+    }
 
     /// <summary>Movement from the four direction actions: X forward, Y left.</summary>
     public static Vector3 AnalogMove => new(Axis("forward", "backward"), Axis("left", "right"), 0);

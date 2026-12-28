@@ -11,6 +11,20 @@
 
 namespace OpenCryBridge
 {
+    namespace
+    {
+        // CryEngine console commands are plain functions without a user pointer.
+        AZStd::function<void(const char*)> g_commandHandler;
+
+        void RunCommand(IConsoleCmdArgs* arguments)
+        {
+            if (g_commandHandler)
+            {
+                g_commandHandler(arguments->GetCommandLine());
+            }
+        }
+    } // namespace
+
     void CryServices::Connect()
     {
         // CrySystem may already be up, for example when the Gem is activated late.
@@ -21,12 +35,56 @@ namespace OpenCryBridge
     void CryServices::Disconnect()
     {
         CrySystemEventBus::Handler::BusDisconnect();
+        if (::IConsole* console = m_system ? m_system->GetIConsole() : nullptr)
+        {
+            for (const auto& [name, help] : m_commands)
+            {
+                console->RemoveCommand(name.c_str());
+            }
+        }
+        m_commands.clear();
+        g_commandHandler = nullptr;
         m_system = nullptr;
+    }
+
+    void CryServices::SetCommandHandler(AZStd::function<void(const char* line)> handler)
+    {
+        g_commandHandler = AZStd::move(handler);
+    }
+
+    bool CryServices::AddCommand(const char* name, const char* help)
+    {
+        // Scripts add their commands again after every reload.
+        if (m_commands.contains(name))
+        {
+            return true;
+        }
+        if (m_system && !Register(name, help))
+        {
+            return false;
+        }
+        m_commands.emplace(name, help);
+        return true;
+    }
+
+    bool CryServices::Register(const AZStd::string& name, const AZStd::string& help) const
+    {
+        ::IConsole* console = m_system->GetIConsole();
+        if (console && !console->GetCVar(name.c_str()) && console->AddCommand(name.c_str(), &RunCommand, 0, help.c_str()))
+        {
+            return true;
+        }
+        AZ_Warning("C#", false, "The console command '%s' is taken, so the C# one was not added.", name.c_str());
+        return false;
     }
 
     void CryServices::OnCrySystemInitialized(ISystem& system, const SSystemInitParams&)
     {
         m_system = &system;
+        for (auto command = m_commands.begin(); command != m_commands.end();)
+        {
+            command = Register(command->first, command->second) ? AZStd::next(command) : m_commands.erase(command);
+        }
     }
 
     void CryServices::OnCrySystemShutdown(ISystem&)

@@ -1,6 +1,6 @@
 {
     "gem_name": "OpenCryBridge",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "display_name": "OpenCry Bridge (C# and s&box libraries)",
     "license": "Apache-2.0 OR MIT",
     "license_url": "https://opensource.org/licenses/MIT",

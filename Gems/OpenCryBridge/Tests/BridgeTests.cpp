@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 // Runs the real .NET runtime against a small fake world. No O3DE needed.
-// Usage: BridgeTests <runtime directory> <sample scripts directory>
+// Usage: BridgeTests <runtime directory> <sample scripts directory> [picture of the panel test, .pam]
 #include "../Code/Source/Host/DotNetHost.h"
 
 #include <chrono>
@@ -29,6 +29,11 @@ struct World
     std::map<std::string, float> input;
     std::vector<std::string> errors, infos;
     int transformCalls = 0;
+    std::vector<OcbVec3> lines, triangles;
+    std::vector<std::string> commands;
+    std::vector<uint8_t> overlay;
+    OcbScreen screen{};
+    int overlays = 0, cursor = 0;
 };
 static World& W(void* context) { return *static_cast<World*>(context); }
 
@@ -70,6 +75,19 @@ static OcbHostApi MakeHost(World& world)
     api.get_velocity = [](void* c, OcbEntity e, OcbVec3* v) { *v = W(c).items[e].velocity; return 1; };
     api.set_velocity = [](void* c, OcbEntity e, OcbVec3 v) { W(c).items[e].velocity = v; return 1; };
     api.apply_impulse = [](void*, OcbEntity, OcbVec3) { return 1; };
+    api.entity_create = [](void* c, const char* name, const OcbTransform* t) -> OcbEntity {
+        const OcbEntity id = 1000 + W(c).items.size(); W(c).items[id] = { name, *t }; return id; };
+    api.entity_destroy = [](void* c, OcbEntity e) { return static_cast<int32_t>(W(c).items.erase(e)); };
+    api.entity_set_parent = [](void* c, OcbEntity e, OcbEntity parent) { W(c).items[e].parent = parent; return 1; };
+    api.draw_lines = [](void* c, const OcbVec3* p, int32_t n, float, float, float, float) { W(c).lines.insert(W(c).lines.end(), p, p + n); };
+    api.collect_triangles = [](void* c, OcbVec3, OcbVec3, OcbVec3* out, int32_t n) {
+        const auto& all = W(c).triangles;
+        std::copy_n(all.begin(), std::min<size_t>(n, all.size()), out); return static_cast<int32_t>(all.size()); };
+    api.register_command = [](void* c, const char* name, const char*) { W(c).commands.push_back(name); return 1; };
+    api.get_screen = [](void* c, OcbScreen* out) { *out = W(c).screen; return W(c).screen.width > 0 ? 1 : 0; };
+    api.show_overlay = [](void* c, const uint8_t* p, int32_t w, int32_t h) {
+        W(c).overlay.assign(p, p + (p ? size_t(w) * h * 4 : 0)); ++W(c).overlays; return 1; };
+    api.show_cursor = [](void* c, int32_t visible) { W(c).cursor = visible; };
     api.get_input = [](void* c, const char* name) { return W(c).input[name]; };
     return api;
 }
@@ -133,9 +151,93 @@ static std::string Replace(std::string text, const std::string& from, const std:
     return at == std::string::npos ? text : text.replace(at, from.size(), to);
 }
 
+static const char* Extras = R"(
+public class Extras : Component
+{
+    [Property] public string Text { get; set; } = "";
+    [Property] public string Result { get; set; } = "";
+    [ConsoleCommand("spawn", Help = "Makes things")] static void Spawn(string name, int count = 1, string note = "") { for (var i = 0; i < count; i++) GameObject.Create(name + note); }
+    [ConVar("speed")] public static float Speed { get; set; } = 3;
+    protected override void OnUpdate()
+    {
+        if (Text == "spawn")
+        {
+            var made = GameObject.Create("Made", new Transform(new Vector3(100, 0, 0)));
+            made.SetParent(GameObject);
+            made.AddComponent<Extras>().Result = "child";
+            Result = made.GetComponent<Extras>().Result + " " + made.Parent.Name;
+        }
+        if (Text == "remove") { var made = GameObject.Find("Made"); var script = made.GetComponent<Extras>(); made.Destroy(); Result = $"{made.IsValid} {script.IsAlive}"; }
+        if (Text == "path")
+        {
+            var navigation = new Navigation();
+            var built = navigation.Build(new BBox(new Vector3(-1000), new Vector3(1000)));
+            var path = navigation.FindPath(new Vector3(-150, 0, 0), new Vector3(150, 0, 0), out var complete);
+            DebugDraw.Path(path, Color.Red);
+            Result = $"{built} {complete} {path.Max(p => MathF.Abs(p.y)) > 90}";
+        }
+        Text = "";
+    }
+}
+)";
+
+// A 400 x 400 inch floor with a wall across the middle that leaves room at both ends. Written in metres.
+static std::vector<OcbVec3> WalledFloor()
+{
+    const float f = 200 * 0.0254f, w = 100 * 0.0254f, h = 100 * 0.0254f;
+    return { { -f, -f, 0 }, { f, -f, 0 }, { f, f, 0 }, { -f, -f, 0 }, { f, f, 0 }, { -f, f, 0 },
+             { -w, 0, 0 }, { w, 0, 0 }, { w, 0, h }, { -w, 0, 0 }, { w, 0, h }, { -w, 0, h } };
+}
+
+struct Pixel { int r, g, b, a; };
+static Pixel At(const World& world, int x, int y)
+{
+    const uint8_t* p = &world.overlay.at((size_t(y) * world.screen.width + x) * 4);
+    return { p[0], p[1], p[2], p[3] };
+}
+static bool Near(Pixel p, Pixel q) { return std::abs(p.r - q.r) + std::abs(p.g - q.g) + std::abs(p.b - q.b) + std::abs(p.a - q.a) <= 12; }
+
+static const char* PanelV1 = R"(@inherits PanelComponent
+<root>
+  <div class="button" onclick=@(() => Clicks++)>@Clicks clicks</div>
+  <TextEntry @ref="Entry" class="entry" />
+  <div class="moved"></div>
+  <div class="clip"><div class="wide"></div></div>
+  <div class="fade"></div>
+</root>
+@code {
+  [Property] public int Clicks { get; set; }
+  [Property] public string Typed { get; set; } = "";
+  [Property] public string Version { get; set; } = "";
+  TextEntry Entry { get; set; }
+  protected override void OnUpdate() { Typed = Entry?.Text ?? ""; Version = "one"; }
+  protected override int BuildHash() => Clicks;
+}
+)";
+static const char* PanelStyle = R"(
+Screen
+{
+  position: absolute; width: 100%; height: 100%;
+  .button { position: absolute; left: 100px; top: 100px; width: 200px; height: 100px; background-color: #ff0000; border-radius: 40px; pointer-events: all; font-size: 24px; }
+  .entry { position: absolute; left: 100px; top: 300px; width: 200px; height: 40px; background-color: #000000; pointer-events: all; color: white; }
+  .moved { position: absolute; left: 500px; top: 100px; width: 100px; height: 100px; background-color: #00ff00; transform: translateX(200px); }
+  .clip { position: absolute; left: 500px; top: 300px; width: 50px; height: 50px; overflow: hidden; }
+  .wide { width: 200px; height: 50px; background-color: #0000ff; flex-shrink: 0; }
+  .fade { position: absolute; left: 500px; top: 500px; width: 200px; height: 200px; opacity: 0.5; background: linear-gradient(to right, #000000, #ffffff); }
+}
+)";
+
+// PAM is raw pixels behind a short text header. Most image viewers open it.
+static void WritePicture(const char* file, const World& world)
+{
+    std::ofstream out(file, std::ios::binary);
+    out << "P7\nWIDTH " << world.screen.width << "\nHEIGHT " << world.screen.height << "\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n";
+    out.write(reinterpret_cast<const char*>(world.overlay.data()), static_cast<std::streamsize>(world.overlay.size()));
+}
+
 int main(int argc, char** argv)
 {
-    if (argc != 3) return 2;
+    if (argc < 3) return 2;
     World world;
     world.items[1] = { "Main", { {}, 0, 0, 0, 1, 1 } };
     world.items[2] = { "Friend", { {}, 0, 0, 0, 1, 1 } };
@@ -249,6 +351,97 @@ int main(int argc, char** argv)
     CHECK(Property(api, b, "Version") == "<none>");
     api.destroy(a);
 
+    // Objects, console commands, debug lines and navigation.
+    world.errors.clear();
+    Write(scripts / "Probe.cs", Extras);
+    CHECK(api.load_scripts(scripts.string().c_str()) == 1);
+    world.items[1] = { "Main", { {}, 0, 0, 0, 1, 1 } };
+    const OcbInstance extras = api.create(1, "Extras", nullptr);
+    const auto run = [&](const char* text) { api.set_property(extras, "Text", text); api.tick(3, 0.1f); return Property(api, extras, "Result"); };
+    CHECK(run("spawn") == "child Main");
+    CHECK(run("remove") == "False False");
+    CHECK(std::count(world.commands.begin(), world.commands.end(), "spawn") == 1);
+    CHECK(api.run_command("spawn \"Big Box\" 2 far away") == 1);
+    CHECK(std::count_if(world.items.begin(), world.items.end(), [](auto& i) { return i.second.name == "Big Boxfar away"; }) == 2);
+    CHECK(api.run_command("speed 4.5") == 1);
+    CHECK(!world.infos.empty() && world.infos.back() == "speed = 4.5");
+    CHECK(world.errors.empty());
+    CHECK(api.run_command("spawn") == 0);
+    CHECK(api.run_command("spawn a b") == 0);
+    CHECK(api.run_command("nothing") == 0);
+    CHECK(world.errors.size() == 2);
+    world.triangles = WalledFloor();
+    const std::string path = run("path");
+    CHECK(path == "True True True");
+    if (path != "True True True") std::printf("  path: %s\n", path.c_str());
+    CHECK(world.lines.size() >= 6 && world.lines.size() % 2 == 0);
+    api.destroy(extras);
+
+    // Panels: markup, styles, input, reload.
+    world.errors.clear();
+    fs::remove(scripts / "Probe.cs");
+    Write(scripts / "Screen.razor", PanelV1);
+    Write(scripts / "Screen.razor.scss", PanelStyle);
+    CHECK(api.load_scripts(scripts.string().c_str()) == 1);
+    OcbInstance panel = api.create(1, "Screen", nullptr); // no screen, so no panel and no error
+    api.tick(4, 0.1f);
+    CHECK(panel && world.overlays == 0 && world.errors.empty());
+    api.destroy(panel);
+
+    world.screen = { 1920, 1080, 0, 0 };
+    panel = api.create(1, "Screen", nullptr);
+    double now = 5;
+    const auto frames = [&](int count) { for (int i = 0; i < count; ++i) api.tick(now += 0.05, 0.05f); };
+    const auto point = [&](float x, float y) { world.screen.cursor_x = x / 1920; world.screen.cursor_y = y / 1080; frames(1); };
+    const auto press = [&](const char* channel) { api.input_event(channel, 1); frames(1); api.input_event(channel, 0); frames(3); };
+    frames(3);
+    for (auto& error : world.errors) std::printf("  log: %s\n", error.c_str());
+    CHECK(world.overlays > 0);
+    if (world.overlay.empty()) { std::printf("no picture\n"); return 1; }
+    CHECK(Near(At(world, 120, 180), { 255, 0, 0, 255 })); // inside the button
+    CHECK(At(world, 102, 102).a == 0); // its round corner
+    CHECK(At(world, 550, 150).a == 0 && Near(At(world, 750, 150), { 0, 255, 0, 255 })); // moved by its transform
+    CHECK(Near(At(world, 525, 325), { 0, 0, 255, 255 }) && At(world, 600, 325).a == 0); // clipped
+    CHECK(std::abs(At(world, 600, 600).a - 128) < 4 && std::abs(At(world, 600, 600).r - 128) < 12 && At(world, 510, 600).r < 30); // half see-through
+    bool text = false;
+    for (int x = 100; x < 300; ++x) for (int y = 100; y < 200; ++y) text |= At(world, x, y).g > 200;
+    CHECK(text);
+    CHECK(world.cursor == 1);
+
+    const int still = world.overlays;
+    frames(5);
+    CHECK(world.overlays == still); // nothing changed, nothing sent
+
+    point(200, 150);
+    press("mouse_button_left");
+    CHECK(Property(api, panel, "Clicks") == "1");
+    CHECK(world.overlays > still);
+    point(700, 700);
+    press("mouse_button_left");
+    CHECK(Property(api, panel, "Clicks") == "1");
+    point(200, 320);
+    press("mouse_button_left");
+    api.text_input("h\xc3\xa9y");
+    frames(2);
+    press("keyboard_key_edit_backspace");
+    CHECK(Property(api, panel, "Typed") == "h\xc3\xa9");
+    if (argc > 3) WritePicture(argv[3], world);
+
+    Write(scripts / "Screen.razor.scss", Replace(PanelStyle, "#ff0000", "#ff00ff"));
+    CHECK(TickUntil(api, [&] { now += 0.05; api.tick(now, 0.05f); return Near(At(world, 120, 180), { 255, 0, 255, 255 }); }));
+    Write(scripts / "Screen.razor", Replace(PanelV1, "\"one\"", "\"two\""));
+    CHECK(TickUntil(api, [&] { now += 0.05; api.tick(now, 0.05f); return Property(api, panel, "Version") == "two"; }));
+    frames(3);
+    CHECK(Property(api, panel, "Clicks") == "1");
+    CHECK(Near(At(world, 120, 180), { 255, 0, 255, 255 }));
+    api.set_enabled(panel, 0);
+    frames(3);
+    CHECK(world.overlay.empty() && world.cursor == 0);
+    api.destroy(panel);
+    for (auto& error : world.errors) std::printf("  log: %s\n", error.c_str());
+    CHECK(world.errors.empty());
+    world.items.clear();
+
     // The shipped samples, copied so the test never writes to them.
     world.errors.clear();
     CHECK(api.load_scripts(argv[2]) == 1);
@@ -265,6 +458,31 @@ int main(int argc, char** argv)
     CHECK(std::fabs(world.items[4].transform.qz) < 1e-3f); // out of reach, still closed
     for (auto& error : world.errors) std::printf("  log: %s\n", error.c_str());
     CHECK(world.errors.empty());
+
+    // The guard goes around the wall, and the sample panel opens, takes text and closes.
+    world.triangles = WalledFloor();
+    world.items[1].transform.position = { 0, 3.5f, 0 };
+    world.items[5] = { "Guard", { { 0, -3.5f, 0 }, 0, 0, 0, 1, 1 } };
+    const OcbInstance guard = api.create(5, "Guard", nullptr);
+    float detour = 0;
+    now += 1;
+    for (int i = 0; i < 200; ++i) { frames(1); detour = std::max(detour, std::fabs(world.items[5].transform.position.x)); }
+    CHECK(guard && detour > 2.5f);
+    CHECK(std::fabs(world.items[5].transform.position.y - 3.5f) < 0.3f && std::fabs(world.items[5].transform.position.x) < 0.3f);
+
+    const OcbInstance hud = api.create(1, "Hud", nullptr);
+    frames(20);
+    CHECK(hud && Near(At(world, 60, 1010), { 185, 45, 36, 255 })); // the filled part of the bar
+    CHECK(world.cursor == 0);
+    CHECK(api.run_command("hurt 30") == 1);
+    frames(20);
+    CHECK(Property(api, hud, "Health") == "50");
+    const auto key = [&](const char* name) { world.input[name] = 1; press(name); world.input[name] = 0; frames(2); };
+    key("keyboard_key_edit_tab");
+    frames(4);
+    CHECK(world.cursor == 1);
+    CHECK(Near(At(world, 960, 540 - 130), { 29, 36, 48, 255 }));
+    if (argc > 4) WritePicture(argv[4], world);
 
     host.Stop();
     CHECK(!host.IsRunning());

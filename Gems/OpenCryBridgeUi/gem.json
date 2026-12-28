@@ -1,0 +1,21 @@
+{
+    "gem_name": "OpenCryBridgeUi",
+    "version": "0.1.0",
+    "display_name": "OpenCry Bridge UI (s&box panels through LyShine)",
+    "license": "Apache-2.0 OR MIT",
+    "license_url": "https://opensource.org/licenses/MIT",
+    "origin": "OpenCryBridge contributors",
+    "origin_url": "",
+    "type": "Code",
+    "summary": "Shows the C# panels of OpenCryBridge on the game screen with LyShine, O3DE's CryEngine-derived UI layer.",
+    "canonical_tags": ["Gem"],
+    "user_tags": ["UI", "CSharp", "sbox"],
+    "platforms": ["Linux", "Windows"],
+    "icon_path": "",
+    "requirements": "",
+    "documentation_url": "",
+    "dependencies": ["OpenCryBridge", "LyShine", "Atom_RPI"],
+    "repo_uri": "",
+    "compatible_engines": [],
+    "engine_api_dependencies": []
+}

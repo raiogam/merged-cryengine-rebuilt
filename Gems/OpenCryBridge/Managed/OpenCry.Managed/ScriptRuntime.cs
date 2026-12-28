@@ -83,7 +83,11 @@ public static class ScriptRuntime
         previous?.Unload();
         ConsoleCommands.Load(next.Assembly.GetTypes());
         Notify(next.Assembly);
-        foreach (var fresh in replacements.Values) Run(fresh, fresh.OnReloaded);
+        foreach (var fresh in replacements.Values)
+        {
+            if (fresh.Active) Run(fresh, () => { fresh.DisabledByHost(); fresh.EnabledByHost(); });
+            Run(fresh, fresh.OnReloaded);
+        }
         Log.Info($"C# scripts loaded: {next.Types.Count} types, {replacements.Count} live instances kept.");
         return true;
     }
@@ -168,7 +172,10 @@ public static class ScriptRuntime
         if (behaviour.Active == enabled) return true;
         behaviour.Active = enabled;
         if (enabled) behaviour.Faulted = false;
-        Run(behaviour, enabled ? behaviour.OnEnabled : behaviour.OnDisabled);
+        Run(behaviour, enabled ? behaviour.EnabledByHost : behaviour.OnDisabled);
+        // The first call may have thrown, disabled the script or destroyed it.
+        if (enabled && behaviour is { IsAlive: true, Active: true, Faulted: false }) Run(behaviour, behaviour.OnEnabled);
+        if (!enabled) Run(behaviour, behaviour.DisabledByHost);
         return true;
     }
 

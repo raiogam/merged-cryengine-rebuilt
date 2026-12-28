@@ -24,6 +24,11 @@ public abstract class Behaviour
         set => ScriptRuntime.SetEnabled(InstanceId, value);
     }
 
+    // For engine-side base classes, so a script that forgets base.OnEnabled() still works.
+    // After a reload both run on the new instance, the second one first.
+    internal virtual void EnabledByHost() { }
+    internal virtual void DisabledByHost() { }
+
     /// <summary>Runs once, right after properties are set.</summary>
     protected internal virtual void OnAwake() { }
     protected internal virtual void OnEnabled() { }

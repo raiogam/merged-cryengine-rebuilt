@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 #include "SystemComponent.h"
+#include "../World/World.h"
 
 #include <AzCore/Component/ComponentApplicationBus.h>
 #include <AzCore/Component/Entity.h>
@@ -11,6 +12,7 @@
 #include <AzCore/Serialization/SerializeContext.h>
 #include <AzCore/Settings/SettingsRegistry.h>
 #include <AzFramework/Input/Channels/InputChannel.h>
+#include <AzFramework/Input/Devices/Mouse/InputDeviceMouse.h>
 #include <AzFramework/Physics/Common/PhysicsSceneQueries.h>
 #include <AzFramework/Physics/PhysicsScene.h>
 #include <AzFramework/Physics/RigidBodyBus.h>
@@ -186,6 +188,7 @@ namespace OpenCryBridge
 
     SystemComponent::SystemComponent()
         : InputChannelEventListener(false)
+        , InputTextEventListener(false)
         , m_physicsStep(
               [this](AzPhysics::SceneHandle, float step)
               {
@@ -286,6 +289,38 @@ namespace OpenCryBridge
             const auto found = input.find(channel);
             return found != input.end() ? found->second : 0.0f;
         };
+        api.entity_create = &World::CreateEntity;
+        api.entity_destroy = &World::DestroyEntity;
+        api.entity_set_parent = &World::SetParent;
+        api.draw_lines = &World::DrawLines;
+        api.collect_triangles = &World::CollectTriangles;
+        api.register_command = [](void* self, const char* name, const char* help) -> int32_t
+        {
+            return static_cast<SystemComponent*>(self)->m_cry.AddCommand(name, help) ? 1 : 0;
+        };
+        api.get_screen = [](void*, OcbScreen* out) -> int32_t
+        {
+            const Overlay* overlay = OverlayInterface::Get();
+            if (!overlay || !overlay->GetSize(out->width, out->height))
+            {
+                return 0;
+            }
+            AZ::Vector2 cursor = AZ::Vector2::CreateZero();
+            AzFramework::InputSystemCursorRequestBus::EventResult(cursor, AzFramework::InputDeviceMouse::Id,
+                &AzFramework::InputSystemCursorRequests::GetSystemCursorPositionNormalized);
+            out->cursor_x = cursor.GetX();
+            out->cursor_y = cursor.GetY();
+            return 1;
+        };
+        api.show_overlay = [](void*, const uint8_t* pixels, int32_t width, int32_t height) -> int32_t
+        {
+            Overlay* overlay = OverlayInterface::Get();
+            return overlay && overlay->Show(pixels, width, height) ? 1 : 0;
+        };
+        api.show_cursor = [](void* self, int32_t visible)
+        {
+            static_cast<SystemComponent*>(self)->ShowCursor(visible != 0);
+        };
         return api;
     }
 
@@ -298,21 +333,32 @@ namespace OpenCryBridge
             AZ_Warning("C#", false, "C# is off: %s", m_host.Error().c_str());
             return;
         }
+        m_cry.SetCommandHandler(
+            [this](const char* line)
+            {
+                if (m_host.IsRunning())
+                {
+                    m_host.Api().run_command(line);
+                }
+            });
         if (const AZStd::string scripts = Setting(ScriptPathKey); !scripts.empty())
         {
             LoadScripts(scripts);
         }
         InputChannelEventListener::Connect();
+        InputTextEventListener::Connect();
         AZ::TickBus::Handler::BusConnect();
     }
 
     void SystemComponent::Deactivate()
     {
         AZ::TickBus::Handler::BusDisconnect();
+        InputTextEventListener::Disconnect();
         InputChannelEventListener::Disconnect();
         m_physicsStep.Disconnect();
         m_input.clear();
         m_host.Stop();
+        ShowCursor(false);
         m_cry.Disconnect();
     }
 
@@ -354,8 +400,53 @@ namespace OpenCryBridge
 
     bool SystemComponent::OnInputChannelEventFiltered(const AzFramework::InputChannel& channel)
     {
-        m_input[channel.GetInputChannelId().GetName()] = channel.IsStateEnded() ? 0.0f : channel.GetValue();
+        const char* name = channel.GetInputChannelId().GetName();
+        const float value = channel.IsStateEnded() ? 0.0f : channel.GetValue();
+        m_input[name] = value;
+        // Panels need every press in order. A held key repeats its state each frame, and only the wheel needs that.
+        const bool wheel = channel.GetInputChannelId() == AzFramework::InputDeviceMouse::Movement::Z;
+        const bool moved = channel.GetInputChannelId() == AzFramework::InputDeviceMouse::Movement::X ||
+            channel.GetInputChannelId() == AzFramework::InputDeviceMouse::Movement::Y ||
+            channel.GetInputChannelId() == AzFramework::InputDeviceMouse::SystemCursorPosition;
+        if (m_host.IsRunning() && !moved && (wheel ? value != 0.0f : channel.IsStateBegan() || channel.IsStateEnded()))
+        {
+            m_host.Api().input_event(name, value);
+        }
         return false; // scripts observe input and never take it from others
+    }
+
+    bool SystemComponent::OnInputTextEventFiltered(const AZStd::string& textUTF8)
+    {
+        if (m_host.IsRunning())
+        {
+            m_host.Api().text_input(textUTF8.c_str());
+        }
+        return false;
+    }
+
+    void SystemComponent::ShowCursor(bool visible)
+    {
+        using namespace AzFramework;
+        if (visible == m_gameCursor.has_value())
+        {
+            return;
+        }
+        SystemCursorState next = SystemCursorState::UnconstrainedAndVisible;
+        if (visible)
+        {
+            SystemCursorState current = SystemCursorState::Unknown;
+            InputSystemCursorRequestBus::EventResult(current, InputDeviceMouse::Id, &InputSystemCursorRequests::GetSystemCursorState);
+            m_gameCursor = current;
+        }
+        else
+        {
+            next = *m_gameCursor;
+            m_gameCursor.reset();
+        }
+        if (next != SystemCursorState::Unknown)
+        {
+            InputSystemCursorRequestBus::Event(InputDeviceMouse::Id, &InputSystemCursorRequests::SetSystemCursorState, next);
+        }
     }
 
     bool SystemComponent::IsRunning() const

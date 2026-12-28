@@ -8,6 +8,7 @@
 """
 import argparse
 import os
+import platform
 import shutil
 import subprocess
 import sys
@@ -22,8 +23,16 @@ def run(*args):
     subprocess.run([str(a) for a in args], check=True)
 
 
+def native_folder():
+    """Where NuGet packages keep native libraries for this computer."""
+    system = {"Windows": "win", "Darwin": "osx"}.get(platform.system(), "linux")
+    machine = platform.machine().lower()
+    folder = f"{system}-{'arm64' if machine in ('arm64', 'aarch64') else 'x64'}"
+    return ("osx", "native") if system == "osx" else (folder, "native")
+
+
 def build_managed(with_sbox: bool):
-    projects = ["OpenCry.Managed"] + (["OpenCry.Sandbox"] if with_sbox else [])
+    projects = ["OpenCry.Managed"] + (["OpenCry.Sandbox", "OpenCry.UI"] if with_sbox else [])
     shutil.rmtree(RUNTIME, ignore_errors=True)
     RUNTIME.mkdir(parents=True)
     # The later project adds files. Files from OpenCry.Managed, which owns the runtime config, win.
@@ -31,8 +40,15 @@ def build_managed(with_sbox: bool):
         run("dotnet", "build", GEM / "Managed" / name, "-c", "Release", "-v", "q", "-nologo", "-clp:ErrorsOnly")
         output = GEM / "Managed" / name / "bin" / "Release" / "net10.0"
         for item in output.rglob("*"):
-            target = RUNTIME / item.relative_to(output)
-            if item.is_file() and not target.exists() and (name == "OpenCry.Managed" or item.suffix in (".dll", ".pdb")):
+            relative = item.relative_to(output)
+            if relative.parts[0] == "runtimes":
+                # .NET looks for native libraries beside the assembly that uses them.
+                if relative.parts[1:3] != native_folder():
+                    continue
+                relative = Path(item.name)
+            target = RUNTIME / relative
+            wanted = name == "OpenCry.Managed" or item.suffix in (".dll", ".pdb", ".so", ".dylib") or relative.parts[0] == "ui"
+            if item.is_file() and not target.exists() and wanted:
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy(item, target)
 

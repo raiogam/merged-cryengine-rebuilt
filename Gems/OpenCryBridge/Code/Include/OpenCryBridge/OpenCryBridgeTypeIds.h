@@ -8,4 +8,5 @@ namespace OpenCryBridge
     inline constexpr const char* ModuleTypeId = "{C07C6F8E-53D9-4043-A3B2-7BA3C381F935}";
     inline constexpr const char* RequestsTypeId = "{90895E63-7018-4ECE-85C2-13BC729BBBAB}";
     inline constexpr const char* CSharpScriptRequestsTypeId = "{483D4511-BE03-454C-BC18-64D4DD34F8A1}";
+    inline constexpr const char* OverlayTypeId = "{4F0C5A07-8E52-4B0B-9C0E-6A4B0A2F7D31}";
 } // namespace OpenCryBridge

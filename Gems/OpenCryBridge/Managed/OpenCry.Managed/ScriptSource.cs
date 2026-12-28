@@ -84,7 +84,7 @@ internal sealed class ScriptSource(string path)
         var options = new CSharpParseOptions(LanguageVersion.Preview);
         var sandbox = File.Exists(Path.Combine(ScriptRuntime.RuntimeDirectory, "OpenCry.Sandbox.dll"));
         var usings = sandbox ? DefaultUsings + SandboxUsings : DefaultUsings;
-        if (File.Exists(Path.Combine(ScriptRuntime.RuntimeDirectory, "OpenCry.UI.dll"))) usings += " global using Sandbox.UI;";
+        if (File.Exists(Path.Combine(ScriptRuntime.RuntimeDirectory, "OpenCry.UI.dll"))) usings += " global using Sandbox.UI; global using Microsoft.AspNetCore.Components; global using Microsoft.AspNetCore.Components.Rendering;";
         var trees = Files()
             .SelectMany(f => Parse(f, options))
             .Append(CSharpSyntaxTree.ParseText(SourceText.From(usings, Encoding.UTF8), options, "GlobalUsings.cs"));
@@ -123,11 +123,10 @@ internal sealed class ScriptSource(string path)
         var type = generated.GetRoot().DescendantNodes().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.ClassDeclarationSyntax>().First();
         var space = type.Ancestors().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.BaseNamespaceDeclarationSyntax>().FirstOrDefault()?.Name.ToString();
         var path = "/" + Path.GetRelativePath(_path, file).Replace('\\', '/');
-        var checksum = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(text)));
         var location = $$"""
             {{(space is null ? "" : $"namespace {space};")}}
             [global::Sandbox.Internal.ClassFileLocation({{SymbolDisplay.FormatLiteral(path, true)}})]
-            partial class {{type.Identifier.Text}} { protected override string GetRenderTreeChecksum() => "{{checksum}}"; }
+            partial class {{type.Identifier.Text}};
             """;
         yield return CSharpSyntaxTree.ParseText(SourceText.From(location, Encoding.UTF8), options, file + ".location.cs");
     }

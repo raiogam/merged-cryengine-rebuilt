@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Runs the s&box panel system inside O3DE. The assembly name matters: the importer opens the panel system's host hooks to it. -->
   <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <TargetFramework>net10.0</TargetFramework>
     <AssemblyName>OpenCry.UI</AssemblyName>
     <RootNamespace>OpenCry.UI</RootNamespace>
@@ -15,6 +16,7 @@
     <ProjectReference Include="$(SboxEngine)/Sandbox.UI/Sandbox.UI.csproj" />
     <ProjectReference Include="$(SboxEngine)/Sandbox.Razor/Sandbox.Razor.csproj" />
     <PackageReference Include="SkiaSharp" Version="4.157.2" />
+    <None Include="$(SboxEngine)/../game/core/**" LinkBase="ui" CopyToOutputDirectory="PreserveNewest" />
     <!-- The Linux builds of Skia (BSD-3) and HarfBuzz (MIT). The Windows ones come with the main packages. -->
     <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.157.2" />
     <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" Version="14.4.0.202" />

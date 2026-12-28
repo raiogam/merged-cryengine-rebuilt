@@ -33,6 +33,21 @@ namespace OpenCryBridge
     };
     using Interface = AZ::Interface<Requests>;
 
+    //! Shows the picture of the C# panels. Another Gem registers it, so that this one needs no renderer.
+    //! OpenCryBridgeUi does it with LyShine. Main thread only.
+    class Overlay
+    {
+    public:
+        AZ_RTTI(Overlay, OverlayTypeId);
+        virtual ~Overlay() = default;
+
+        //! Size of the game view in pixels. False while there is none.
+        virtual bool GetSize(int32_t& width, int32_t& height) const = 0;
+        //! RGBA with straight alpha, top row first, copied before returning. Null hides the overlay.
+        virtual bool Show(const uint8_t* pixels, int32_t width, int32_t height) = 0;
+    };
+    using OverlayInterface = AZ::Interface<Overlay>;
+
     //! The C# script on one entity. Also available to Lua and Script Canvas.
     class CSharpScriptRequests : public AZ::ComponentBus
     {

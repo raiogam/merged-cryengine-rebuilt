@@ -10,6 +10,8 @@ set(FILES
     Source/Cry/CryServices.h
     Source/Host/DotNetHost.cpp
     Source/Host/DotNetHost.h
+    Source/World/World.cpp
+    Source/World/World.h
     Source/OpenHeaders/OpenHeaders.c
     Source/OpenHeaders/Catalog.inl
 )

@@ -1,0 +1,53 @@
+@* A health bar, a pause menu on Tab and a chat line. Put this script on any entity. *@
+@inherits PanelComponent
+<root>
+    <div class="health">
+        <div class="fill" style="width: @(Health)%"></div>
+        <label>@Health</label>
+    </div>
+    @if (Open)
+    {
+        <div class="menu">
+            <h1>Paused</h1>
+            <TextEntry @ref="Entry" placeholder="Say something" />
+            <button onclick=@Say>Say</button>
+            <button onclick=@(() => Open = false)>Resume</button>
+            <p>@Said</p>
+        </div>
+    }
+</root>
+
+@code
+{
+    [Property] public int Health { get; set; } = 80;
+
+    bool Open { get; set; }
+    string Said { get; set; } = "";
+    TextEntry Entry { get; set; }
+    bool _held;
+
+    protected override void OnUpdate()
+    {
+        var pressed = Input.Down("keyboard_key_edit_tab");
+        if (pressed && !_held) Open = !Open;
+        _held = pressed;
+    }
+
+    void Say()
+    {
+        Said = Entry.Text;
+        Entry.Text = "";
+    }
+
+    [ConsoleCommand("hurt", Help = "Takes health away")]
+    static void Hurt(int amount = 10) => _damage += amount;
+    static int _damage;
+
+    // The tree is built again when this changes.
+    protected override int BuildHash()
+    {
+        Health = Math.Clamp(Health - _damage, 0, 100);
+        _damage = 0;
+        return HashCode.Combine(Health, Open, Said);
+    }
+}

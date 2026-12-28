@@ -9,7 +9,9 @@
 #include <AzCore/Component/Component.h>
 #include <AzCore/Component/TickBus.h>
 #include <AzCore/std/containers/unordered_map.h>
+#include <AzFramework/Input/Buses/Requests/InputSystemCursorRequestBus.h>
 #include <AzFramework/Input/Events/InputChannelEventListener.h>
+#include <AzFramework/Input/Events/InputTextEventListener.h>
 #include <AzFramework/Physics/Common/PhysicsEvents.h>
 
 namespace OpenCryBridge
@@ -20,6 +22,7 @@ namespace OpenCryBridge
         , public Interface::Registrar
         , private AZ::TickBus::Handler
         , private AzFramework::InputChannelEventListener
+        , private AzFramework::InputTextEventListener
     {
     public:
         AZ_COMPONENT_DECL(SystemComponent);
@@ -44,6 +47,8 @@ namespace OpenCryBridge
         void OnTick(float deltaTime, AZ::ScriptTimePoint time) override;
         int GetTickOrder() override;
         bool OnInputChannelEventFiltered(const AzFramework::InputChannel& channel) override;
+        bool OnInputTextEventFiltered(const AZStd::string& textUTF8) override;
+        void ShowCursor(bool visible);
 
         void ConnectPhysics();
         OcbHostApi MakeHostApi();
@@ -52,6 +57,7 @@ namespace OpenCryBridge
         CryServices m_cry;
         AZStd::unordered_map<AZStd::string, float> m_input;
         AzPhysics::SceneEvents::OnSceneSimulationStartHandler m_physicsStep;
+        AZStd::optional<AzFramework::SystemCursorState> m_gameCursor; //!< set while C# shows the cursor
         double m_time = 0.0;
         float m_unsimulated = 0.0f;
     };

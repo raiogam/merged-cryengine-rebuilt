@@ -12,7 +12,7 @@ public static unsafe class Engine
     private static bool _attached;
 
     internal static void Attach(in HostApi api) { _api = api; _attached = true; }
-    internal static void Detach() { _attached = false; InputChanged = null; TextEntered = null; }
+    internal static void Detach() { _attached = false; InputChanged = null; TextEntered = null; KeyboardTaken = false; }
 
     private static ref readonly HostApi Api
     {
@@ -99,6 +99,8 @@ public static unsafe class Engine
     public static event Action<string, float>? InputChanged;
     /// <summary>Typed text, after the keyboard layout and dead keys.</summary>
     public static event Action<string>? TextEntered;
+    /// <summary>Set while a text field has the keyboard, so typing does not also move the player.</summary>
+    public static bool KeyboardTaken { get; set; }
     internal static void RaiseInput(string channel, float value) => InputChanged?.Invoke(channel, value);
     internal static void RaiseText(string text) => TextEntered?.Invoke(text);
 

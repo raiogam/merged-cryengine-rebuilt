@@ -58,11 +58,13 @@ internal sealed class PanelPainter : IDisposable
     private void Draw(SKCanvas canvas, Panel panel)
     {
         if (panel.ComputedStyle is not { } style || !panel.IsVisible) return;
-        var opacity = Math.Clamp(panel.Opacity, 0, 1);
+        // A fixed panel is drawn apart from its parents, so it needs their opacity as well.
+        var opacity = Math.Clamp(panel.IsFixed ? panel.Opacity : style.Opacity ?? 1, 0, 1);
         if (opacity <= 0) return;
 
         var saved = canvas.Save();
-        if (panel.LocalMatrix is { } local) canvas.Concat(ToSkia(local));
+        // The global matrix takes the screen to the panel, which is what hit tests need. Drawing goes the other way.
+        canvas.SetMatrix(panel.GlobalMatrixInverted is { } matrix ? ToSkia(matrix) : SKMatrix.Identity);
         // Opacity covers the panel and everything in it as one picture.
         if (opacity < 1)
         {
@@ -252,11 +254,11 @@ internal sealed class PanelPainter : IDisposable
 
     private void Content(SKCanvas canvas, Panel panel, Styles style)
     {
-        if (panel is Label label && label._textBlock is { } text)
+        if (panel is Label words && words._textBlock is { } text)
         {
-            if (text.BlockSize == default && !string.IsNullOrEmpty(text.Text)) text.SizeFinalized(label.Box.RectInner.Width, label.Box.RectInner.Height);
+            if (text.BlockSize == default && !string.IsNullOrEmpty(text.Text)) text.SizeFinalized(words.Box.RectInner.Width, words.Box.RectInner.Height);
             if (BlockOf(text) is { } block && !string.IsNullOrEmpty(text.Text))
-                Text(canvas, text, block, BlockOrigin(text, style, TextLayoutRect(label)));
+                Text(canvas, text, block, BlockOrigin(text, style, TextLayoutRect(words)));
         }
         else if (panel is Sandbox.UI.Image { Texture: { } texture })
         {
@@ -271,9 +273,10 @@ internal sealed class PanelPainter : IDisposable
         }
         else if (panel is TextEntry { HasFocus: true } entry)
         {
-            entry.Label.ShouldDrawSelection = true;
-            if (entry.Label.HasSelection() || RealTime.NowDouble % 1.0 > 0.5) return;
-            var caret = Rect.Intersect(entry.Label.GetCaretRect(entry.CaretPosition), entry.Box.RectInner);
+            var label = LabelOf(entry);
+            label.ShouldDrawSelection = true;
+            if (label.HasSelection() || RealTime.NowDouble % 1.0 > 0.5) return;
+            var caret = Rect.Intersect(label.GetCaretRect(entry.CaretPosition), entry.Box.RectInner);
             if (caret.Height > 0)
                 canvas.DrawRect(MathF.Floor(caret.Left), caret.Top, MathF.Max(1, panel.ScaleToScreen), caret.Height, Fill(style.CaretColor ?? style.FontColor ?? Color.White));
         }
@@ -286,10 +289,10 @@ internal sealed class PanelPainter : IDisposable
             {
                 if (run.RunKind == FontRunKind.TrailingWhitespace) continue;
                 if (run.Style.BackgroundColor.Alpha > 0 && run.RunKind == FontRunKind.Normal)
-                    canvas.DrawRect(origin.x + run.XCoord, origin.y + line.YCoord, run.Width, line.Height, Fill(ToColor(run.Style.BackgroundColor)));
+                    canvas.DrawRect(origin.x + run.XCoord, origin.y + line.YCoord, run.Width, line.Height, Fill(run.Style.BackgroundColor));
                 foreach (var effect in run.Style.TextEffects ?? [])
                 {
-                    var paint = Fill(ToColor(effect.Color));
+                    var paint = Fill(effect.Color);
                     using var blur = effect.BlurSize > 0 ? SKMaskFilter.CreateBlur(SKBlurStyle.Normal, effect.BlurSize) : null;
                     paint.MaskFilter = blur;
                     if (effect.Width > 0) (paint.Style, paint.StrokeWidth, paint.StrokeJoin) = (SKPaintStyle.StrokeAndFill, effect.Width, SKStrokeJoin.Round);
@@ -313,7 +316,7 @@ internal sealed class PanelPainter : IDisposable
             foreach (var run in line.Runs)
             {
                 if (run.RunKind == FontRunKind.TrailingWhitespace) continue;
-                var paint = Fill(ToColor(run.Style.TextColor));
+                var paint = Fill(run.Style.TextColor);
                 Glyphs(canvas, run, origin, paint);
                 Decorations(canvas, run, line, origin);
             }
@@ -333,7 +336,7 @@ internal sealed class PanelPainter : IDisposable
     {
         var baseline = origin.y + line.YCoord + line.BaseLine;
         var thickness = MathF.Max(1, run.Style.FontSize / 14);
-        var paint = Fill(ToColor(run.Style.UnderlineColor ?? run.Style.TextColor));
+        var paint = Fill(run.Style.UnderlineColor ?? run.Style.TextColor);
         if (run.Style.Underline != UnderlineStyle.None)
             canvas.DrawRect(origin.x + run.XCoord, baseline + thickness * 1.5f, run.Width, thickness, paint);
         if (run.Style.StrikeThrough != StrikeThroughStyle.None)
@@ -342,6 +345,7 @@ internal sealed class PanelPainter : IDisposable
 
     // The panel system keeps these to itself, since its own painter is the only expected reader.
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "Block")] private static extern ref RichText? BlockOf(TextBlock text);
+    [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "get_Label")] private static extern Label LabelOf(TextEntry entry);
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "GetBlockOrigin")] private static extern Vector2 BlockOrigin(TextBlock text, Styles style, Rect rect);
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "get_TextLayoutRect")] private static extern Rect TextLayoutRect(Label label);
 
@@ -427,6 +431,7 @@ internal sealed class PanelPainter : IDisposable
     }
 
     private SKPaint Fill(Color color) { _paint.Color = ToSkia(color); return _paint; }
+    private SKPaint Fill(SKColorF color) { _paint.ColorF = color; return _paint; }
 
     private static SKRoundRect Rounded(Rect rect, in BorderRadii radii)
     {
@@ -448,7 +453,6 @@ internal sealed class PanelPainter : IDisposable
         static byte Byte(float v) => (byte)(Math.Clamp(v, 0, 1) * 255 + 0.5f);
         return new SKColor(Byte(color.r), Byte(color.g), Byte(color.b), Byte(color.a));
     }
-    private static Color ToColor(SKColor color) => Color.FromBytes(color.Red, color.Green, color.Blue, color.Alpha);
 
     public void Dispose()
     {
