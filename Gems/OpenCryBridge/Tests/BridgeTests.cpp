@@ -383,13 +383,11 @@ int main(int argc, char** argv)
     Write(scripts / "Screen.razor", PanelV1);
     Write(scripts / "Screen.razor.scss", PanelStyle);
     CHECK(api.load_scripts(scripts.string().c_str()) == 1);
-    OcbInstance panel = api.create(1, "Screen", nullptr); // no screen, so no panel and no error
+    OcbInstance panel = api.create(1, "Screen", nullptr); // no screen yet, so no panel and no error
     api.tick(4, 0.1f);
     CHECK(panel && world.overlays == 0 && world.errors.empty());
-    api.destroy(panel);
 
-    world.screen = { 1920, 1080, 0, 0 };
-    panel = api.create(1, "Screen", nullptr);
+    world.screen = { 1920, 1080, 0, 0 }; // the renderer is ready later than the script, and the panel follows
     double now = 5;
     const auto frames = [&](int count) { for (int i = 0; i < count; ++i) api.tick(now += 0.05, 0.05f); };
     const auto point = [&](float x, float y) { world.screen.cursor_x = x / 1920; world.screen.cursor_y = y / 1080; frames(1); };

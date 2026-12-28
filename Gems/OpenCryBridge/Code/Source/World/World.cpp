@@ -77,7 +77,10 @@ namespace OpenCryBridge::World
             return 0;
         }
         entity->CreateComponent(AZ::TransformComponentTypeId);
-        entity->Init();
+        if (entity->GetState() == AZ::Entity::State::Constructed)
+        {
+            entity->Init(); // the entity context has usually done this already
+        }
         entity->Activate();
         if (auto* handler = AZ::TransformBus::FindFirstHandler(entity->GetId()))
         {
