@@ -16,6 +16,7 @@ ly_add_target(
             Source
     BUILD_DEPENDENCIES
         PRIVATE
+            AZ::AzCore
             AZ::AzFramework
             Legacy::CryCommon
             Gem::Atom_RPI.Public

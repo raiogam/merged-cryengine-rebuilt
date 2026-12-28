@@ -7,7 +7,7 @@
 
 namespace OpenCryCommunity
 {
-    // The defaults are those of the original shader.
+    // The defaults are those of the original shader, except the edge threshold. Its 0.6 found hardly any outlines.
     AZ_CVAR(bool, r_comics, false, nullptr, AZ::ConsoleFunctorFlags::Null, "Draws the game like an inked comic");
     AZ_CVAR(float, r_comicsBlend, 1.0f, nullptr, AZ::ConsoleFunctorFlags::Null, "How strong the comics style is, 0 to 1");
     AZ_CVAR(float, r_comicsLevels, 4.0f, nullptr, AZ::ConsoleFunctorFlags::Null, "Comics: number of brightness steps, 2 or more");
@@ -15,7 +15,7 @@ namespace OpenCryCommunity
     AZ_CVAR(float, r_comicsHatching, 0.85f, nullptr, AZ::ConsoleFunctorFlags::Null, "Comics: strength of the pen strokes in dark areas");
     AZ_CVAR(float, r_comicsOutline, 0.55f, nullptr, AZ::ConsoleFunctorFlags::Null, "Comics: darkness of the outlines");
     AZ_CVAR(float, r_comicsOutlineWidth, 1.35f, nullptr, AZ::ConsoleFunctorFlags::Null, "Comics: width of the outlines in pixels");
-    AZ_CVAR(float, r_comicsEdgeThreshold, 0.6f, nullptr, AZ::ConsoleFunctorFlags::Null, "Comics: a lower value finds more outlines");
+    AZ_CVAR(float, r_comicsEdgeThreshold, 0.05f, nullptr, AZ::ConsoleFunctorFlags::Null, "Comics: a lower value finds more outlines");
     AZ_CVAR(AZ::Color, r_comicsTint, AZ::Color(1.0f, 1.0f, 1.0f, 0.0f), nullptr, AZ::ConsoleFunctorFlags::Null,
         "Comics: tint, where alpha is its strength");
 

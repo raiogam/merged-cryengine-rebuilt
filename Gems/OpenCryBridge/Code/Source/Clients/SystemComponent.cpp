@@ -328,7 +328,7 @@ namespace OpenCryBridge
     {
         m_cry.Connect();
         const AZStd::string runtime = Setting(RuntimeDirectoryKey);
-        if (!m_host.Start(std::filesystem::u8path(runtime.c_str()), MakeHostApi()))
+        if (!m_host.Start(std::filesystem::path(reinterpret_cast<const char8_t*>(runtime.c_str())), MakeHostApi()))
         {
             AZ_Warning("C#", false, "C# is off: %s", m_host.Error().c_str());
             return;
