@@ -1,0 +1,38 @@
+<Project>
+  <ItemGroup>
+    <P Include="Sandbox.System/Sandbox.System.csproj" />
+    <P Include="Sandbox.Bind/Sandbox.Bind.csproj" />
+    <P Include="Sandbox.Filesystem/Sandbox.Filesystem.csproj" />
+    <P Include="Sandbox.Reflection/Sandbox.Reflection.csproj" />
+    <P Include="Sandbox.Hotload/Sandbox.Hotload.csproj" />
+    <P Include="Sandbox.Layout/Sandbox.Layout.csproj" />
+    <P Include="Sandbox.Navigation/Sandbox.Navigation.csproj" />
+    <P Include="Sandbox.Mounting/Sandbox.Mounting.csproj" />
+    <P Include="Sandbox.Projects/Sandbox.Projects.csproj" />
+    <P Include="Sandbox.CodeUpgrader/Sandbox.CodeUpgrader.csproj" />
+    <P Include="Sandbox.Generator/Sandbox.Generator.csproj" />
+    <P Include="Sandbox.Razor/Sandbox.Razor.csproj" />
+    <P Include="Sandbox.Compiling/Sandbox.Compiling.csproj" />
+    <P Include="Sandbox.Services.Public/Sandbox.Services.Public.csproj" />
+    <P Include="Microsoft.AspNetCore.Components/Microsoft.AspNetCore.Components.csproj" />
+    <P Include="Sandbox.Services/Sandbox.Services.csproj" />
+    <P Include="Sandbox.SolutionGenerator/Sandbox.SolutionGenerator.csproj" />
+    <P Include="Sandbox.ContentBuild/Sandbox.ContentBuild.csproj" />
+    <P Include="ThirdParty/Topten.RichTextKit/Topten.RichTextKit.csproj" />
+    <P Include="Borealis/Borealis.csproj" />
+    <P Include="Borealis.Vulkan/Borealis.Vulkan.csproj" />
+    <P Include="Borealis.Content/Borealis.Content.csproj" />
+    <P Include="Borealis.Shaders/Borealis.Shaders.csproj" />
+    <P Include="Borealis.ShaderRuntime/Borealis.ShaderRuntime.csproj" />
+    <P Include="Borealis.Drawing/Borealis.Drawing.csproj" />
+    <P Include="Borealis.Sdl/Borealis.Sdl.csproj" />
+    <P Include="Borealis.Slang/Borealis.Slang.csproj" />
+    <P Include="Borealis.Source2/Borealis.Source2.csproj" />
+    <P Include="Sandbox.Graphics/Sandbox.Graphics.csproj" />
+    <P Include="Sandbox.UI/Sandbox.UI.csproj" />
+    <P Include="Sandbox.Desktop/Sandbox.Desktop.csproj" />
+    <P Include="Borealis.Backend/Borealis.Backend.csproj" />
+  </ItemGroup>
+  <Target Name="Restore"><MSBuild Projects="@(P)" Targets="Restore" /></Target>
+  <Target Name="Build"><MSBuild Projects="@(P)" Targets="Build" BuildInParallel="true" Properties="Configuration=Release" ContinueOnError="true" /></Target>
+</Project>

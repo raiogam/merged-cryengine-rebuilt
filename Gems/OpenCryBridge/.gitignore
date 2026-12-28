@@ -1,0 +1,6 @@
+# Build output. External/ holds the imported s&box sources and is committed.
+bin/
+obj/
+build/
+build.log
+__pycache__/

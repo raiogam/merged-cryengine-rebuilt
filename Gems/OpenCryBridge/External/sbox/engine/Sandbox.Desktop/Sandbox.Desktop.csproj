@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<Import Project="../CompiledUI.Targets" />
+
+	<PropertyGroup>
+		<TargetFramework>net10.0</TargetFramework>
+		<AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+		<GenerateDocumentationFile>true</GenerateDocumentationFile>
+		<AssemblyName>Sandbox.Desktop</AssemblyName>
+		
+		<LangVersion>preview</LangVersion>
+		<NoWarn>1701;1702;1591</NoWarn>
+		
+	</PropertyGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="../Sandbox.UI/Sandbox.UI.csproj" />
+		<ProjectReference Include="../Borealis.Sdl/Borealis.Sdl.csproj" />
+	</ItemGroup>
+</Project>

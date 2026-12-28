@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <VersionPrefix>1.0.1</VersionPrefix>
+    <TargetFramework>net10.0</TargetFramework>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <AssemblyName>Borealis.ShaderRuntime</AssemblyName>
+    
+    <NoWarn>1701;1702</NoWarn>
+    <LangVersion>preview</LangVersion>
+    
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Borealis.Shaders\Borealis.Shaders.csproj" Private="false" />
+    <ProjectReference Include="..\Borealis.Vulkan\Borealis.Vulkan.csproj" Private="false" />
+  </ItemGroup>
+</Project>

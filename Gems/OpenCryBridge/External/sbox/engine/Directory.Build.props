@@ -1,0 +1,5 @@
+<Project>
+  <PropertyGroup>
+    <OpenCryGem>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)../../..'))</OpenCryGem>
+  </PropertyGroup>
+</Project>
