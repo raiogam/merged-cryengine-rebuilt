@@ -7310,14 +7310,14 @@ people you do not trust.
 |---|---|---|
 | C interface between engine and C# | `Code/Include/OpenCryBridge/BridgeAbi.h` | works |
 | .NET host, no link-time dependency | `Code/Source/Host` | works |
-| Logging, console commands, variables through CryCommon | `Code/Source/Cry` | checked: compiles in O3DE |
-| Creating entities, debug lines, collision geometry | `Code/Source/World` | checked: compiles in O3DE |
-| O3DE system component and C# Script component | `Code/Source/Clients` | checked: compiles in O3DE |
+| Logging, console commands, variables through CryCommon | `Code/Source/Cry` | logging works in O3DE; the rest is checked: compiles |
+| Creating entities, debug lines, collision geometry | `Code/Source/World` | works in O3DE |
+| O3DE system component and C# Script component | `Code/Source/Clients` | works in O3DE |
 | Lifecycle, properties, Roslyn builds, hot reload | `Managed/OpenCry.Managed` | works |
 | s&box style `Component` and `GameObject`, unit conversion | `Managed/OpenCry.Sandbox` | works |
 | `Navigation` on the s&box navigation library | `Managed/OpenCry.Sandbox` | works |
 | s&box panels: Razor, SCSS, layout, input, text | `Managed/OpenCry.UI` | works, painted on the CPU with Skia |
-| Showing the panels through LyShine | `../OpenCryBridgeUi` | checked: compiles in O3DE |
+| Showing the panels through LyShine | `../OpenCryBridgeUi` | works in O3DE |
 | Open stand-in for the closed ActionGraphs metadata | `Managed/OpenGraph.Metadata` | works; graphs do not run |
 | s&box sources, pinned commit, and their importer | `External/sbox`, `Scripts/import_sbox.py` | works |
 | s&box scene and prefab converter | `Scripts/convert_scene.py` | works; not yet opened in the Editor |
@@ -7326,9 +7326,9 @@ people you do not trust.
 "Works" means covered by the tests in `Tests`, which run the real .NET runtime against a small fake
 world. "Checked" means less, see here:
 
-**Tried in a full O3DE build, on Linux only:** all Gems compile and link with the game and server launchers (clang, profile).
-The game launcher starts .NET, and compiles and loads the scripts.
-**Not tried yet:** scripts and panels in a running level, the comics effect in Atom, the Editor, and Windows.
+**Tried in O3DE itself, on Linux only:** a level in the game launcher (clang, profile, Vulkan in software) where scripts created and
+removed objects, hit the ground with a PhysX ray, found their way, drew debug lines and showed a Razor panel.
+**Not tried there yet:** mouse, keyboard and console commands in the launcher, the Editor, and Windows.
 
 ### Panels
 
@@ -7399,7 +7399,7 @@ Gem starts it, so no reports are sent.
 
 Suggested order for what comes next:
 
-1. Run a level with them in O3DE, in the Editor and on Windows. Fix what that shows.
+1. Try the Editor, input and Windows. Fix what that shows.
 2. Inspector: list classes and typed properties using `DescribeScripts`.
 3. Audio, animation, and spawning prefabs from C#.
 4. Networked properties over the Multiplayer Gem.
@@ -13910,7 +13910,7 @@ that has one. No pipeline file changes. The effect limits colors to 0 to 1, so i
 
 On a test picture the ported shader gives the same pixels as the original without CryEngine's voxel lighting. The default
 edge threshold is lower, because the original one draws hardly any outlines: set `r_comicsEdgeThreshold 0.6` for that look.
-The Gem builds with O3DE on Linux. The effect has **not been seen in a running game yet**, nor the themes in the Editor.
+The effect works in O3DE's game launcher on Linux. The themes are **not tried in the Editor yet**.
 
 ## What was left out, and why
 

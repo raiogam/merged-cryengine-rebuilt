@@ -19,4 +19,6 @@ O3DE owns the world. Its own CryEngine-derived layers, CryCommon and LyShine, ar
 4. Rebuild the project.
 
 Details, limits and what is still untested: [Gems/OpenCryBridge/README.md](Gems/OpenCryBridge/README.md).
-The Gems build with O3DE on Linux, and its game launcher loads the C# scripts. A running level, the Editor and Windows are **not tested yet**.
+The Gems run in O3DE's game launcher on Linux: C# scripts, a Razor panel and the comics effect. The Editor and Windows are **not tested yet**.
+
+![The same level in O3DE without and with the comics effect. A C# script turns the shapes, and the health bar is a Razor panel.](Docs/o3de-comics-off-on.jpg)

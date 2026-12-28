@@ -15,7 +15,7 @@ that has one. No pipeline file changes. The effect limits colors to 0 to 1, so i
 
 On a test picture the ported shader gives the same pixels as the original without CryEngine's voxel lighting. The default
 edge threshold is lower, because the original one draws hardly any outlines: set `r_comicsEdgeThreshold 0.6` for that look.
-The Gem builds with O3DE on Linux. The effect has **not been seen in a running game yet**, nor the themes in the Editor.
+The effect works in O3DE's game launcher on Linux. The themes are **not tried in the Editor yet**.
 
 ## What was left out, and why
 
