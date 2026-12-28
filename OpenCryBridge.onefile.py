@@ -2380,6 +2380,7 @@ namespace OpenCryBridge
         constexpr const char* RuntimeDirectoryKey = "/O3DE/OpenCryBridge/RuntimeDirectory";
         constexpr const char* ScriptPathKey = "/O3DE/OpenCryBridge/ScriptPath";
         constexpr float FallbackStep = 1.0f / 60.0f;
+        constexpr float MaxFrameTime = 0.25f;
 
         AZ::Vector3 ToAz(const OcbVec3& v)
         {
@@ -2731,6 +2732,8 @@ namespace OpenCryBridge
 
     void SystemComponent::OnTick(float deltaTime, AZ::ScriptTimePoint)
     {
+        // O3DE's first frame can report the time since the computer started. A slow frame must not make scripts jump.
+        deltaTime = AZ::GetMin(deltaTime, MaxFrameTime);
         // The default scene appears and disappears with levels and game mode.
         if (!m_physicsStep.IsConnected())
         {
@@ -10316,7 +10319,10 @@ foreach(variant Clients Unified Tools)
     ly_create_alias(NAME ${gem_name}.${variant} NAMESPACE Gem TARGETS Gem::${gem_name})
 endforeach()
 
-o3de_add_variant_dependencies_for_gem_dependencies(GEM_NAME ${gem_name} VARIANTS Clients Unified Tools)
+# The asset builders load no code of this Gem, but without this variant the Asset Processor skips its shaders and passes.
+ly_create_alias(NAME ${gem_name}.Builders NAMESPACE Gem)
+
+o3de_add_variant_dependencies_for_gem_dependencies(GEM_NAME ${gem_name} VARIANTS Clients Unified Tools Builders)
 '''
 
 FILES['OpenCryCommunity/Code/Platform/Android/PAL_android.cmake'] = '''

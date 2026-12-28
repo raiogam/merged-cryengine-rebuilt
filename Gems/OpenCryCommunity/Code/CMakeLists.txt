@@ -35,4 +35,7 @@ foreach(variant Clients Unified Tools)
     ly_create_alias(NAME ${gem_name}.${variant} NAMESPACE Gem TARGETS Gem::${gem_name})
 endforeach()
 
-o3de_add_variant_dependencies_for_gem_dependencies(GEM_NAME ${gem_name} VARIANTS Clients Unified Tools)
+# The asset builders load no code of this Gem, but without this variant the Asset Processor skips its shaders and passes.
+ly_create_alias(NAME ${gem_name}.Builders NAMESPACE Gem)
+
+o3de_add_variant_dependencies_for_gem_dependencies(GEM_NAME ${gem_name} VARIANTS Clients Unified Tools Builders)
