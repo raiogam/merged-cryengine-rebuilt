@@ -7,12 +7,13 @@ Open source parts of [s&box](https://github.com/Facepunch/sbox-public) for
 |---|---|
 | `Gems/OpenCryBridge` | C# scripting with hot reload, the s&box libraries, navigation, console commands, header catalog |
 | `Gems/OpenCryBridgeUi` | shows s&box Razor panels on screen through LyShine |
+| `Gems/OpenCryCommunity` | comics post effect, shader noise and Editor themes from the open parts of [CRYENGINE Community Edition](https://github.com/raiogam/-CRYENGINE-Community-Edition-) |
 
 O3DE owns the world. Its own CryEngine-derived layers, CryCommon and LyShine, are the middle. No O3DE file is changed.
 
 ## Copy and paste into O3DE
 
-1. Copy both folders in `Gems` into the `Gems` folder of O3DE. For a single text file instead, use `OpenCryBridge.onefile.py`.
+1. Copy the folders in `Gems` into the `Gems` folder of O3DE. For a single text file instead, use `OpenCryBridge.onefile.py`.
 2. Install the .NET 10 SDK or newer.
 3. Run `python3 Gems/OpenCryBridge/Scripts/setup.py --engine <o3de> --project <your project>`.
 4. Rebuild the project.

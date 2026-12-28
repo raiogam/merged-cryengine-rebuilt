@@ -186,7 +186,7 @@ on how to reach them. License and package columns are a guide: check them before
 
 ## One-file text version
 
-`python3 Scripts/pack_text.py OpenCryBridge.onefile.py` writes both Gems, without `External/sbox`, as one text file.
+`python3 Scripts/pack_text.py OpenCryBridge.onefile.py` writes all three Gems, without `External/sbox`, as one text file.
 Paste it anywhere, save it, and run `python3 OpenCryBridge.onefile.py ~/o3de/Gems`. `setup.py` then fetches the s&box
 sources from GitHub.
 

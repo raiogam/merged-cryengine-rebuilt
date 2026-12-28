@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0 OR MIT
-"""Write both Gems as one text file that can be pasted anywhere and unpacks itself.
+"""Write the Gems as one text file that can be pasted anywhere and unpacks itself.
 
 External/sbox is left out for its size. Scripts/setup.py fetches it on the other machine.
 
@@ -17,7 +17,7 @@ HEAD = '''#!/usr/bin/env python3
 """OpenCryBridge for Open 3D Engine, as one text file.
 
 Save this text as OpenCryBridge.py and run:  python3 OpenCryBridge.py <folder>
-It creates <folder>/OpenCryBridge and <folder>/OpenCryBridgeUi. Then read OpenCryBridge/README.md.
+It creates the Gems OpenCryBridge, OpenCryBridgeUi and OpenCryCommunity in <folder>. Then read OpenCryBridge/README.md.
 """
 import sys
 from pathlib import Path
@@ -29,7 +29,7 @@ def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
     root = Path(sys.argv[1]).expanduser()
-    for gem in ("OpenCryBridge", "OpenCryBridgeUi"):
+    for gem in ("OpenCryBridge", "OpenCryBridgeUi", "OpenCryCommunity"):
         if (root / gem).exists():
             sys.exit(f"{root / gem} already exists. Nothing was changed.")
     for name, text in FILES.items():
@@ -46,7 +46,7 @@ main()
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
-    listed = subprocess.run(["git", "ls-files", "-co", "--exclude-standard", "-z", "OpenCryBridge", "OpenCryBridgeUi"], cwd=GEM.parent, capture_output=True, check=True).stdout
+    listed = subprocess.run(["git", "ls-files", "-co", "--exclude-standard", "-z", "OpenCryBridge", "OpenCryBridgeUi", "OpenCryCommunity"], cwd=GEM.parent, capture_output=True, check=True).stdout
     parts = [HEAD]
     for name in sorted(n for n in listed.decode().split("\0") if n and not n.startswith("OpenCryBridge/External/")):
         text = (GEM.parent / name).read_bytes().decode("utf-8")

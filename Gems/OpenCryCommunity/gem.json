@@ -1,0 +1,21 @@
+{
+    "gem_name": "OpenCryCommunity",
+    "version": "0.1.0",
+    "display_name": "OpenCry Community (open parts of CRYENGINE Community Edition)",
+    "license": "MIT",
+    "license_url": "https://opensource.org/licenses/MIT",
+    "origin": "OpenCryBridge contributors",
+    "origin_url": "",
+    "type": "Code",
+    "summary": "Comics post effect for Atom, simplex noise for AZSL shaders, and Editor themes.",
+    "canonical_tags": ["Gem"],
+    "user_tags": ["Rendering", "PostEffect", "Editor"],
+    "platforms": ["Linux", "Windows"],
+    "icon_path": "",
+    "requirements": "",
+    "documentation_url": "",
+    "dependencies": ["Atom_RPI", "Atom_Feature_Common"],
+    "repo_uri": "",
+    "compatible_engines": [],
+    "engine_api_dependencies": []
+}

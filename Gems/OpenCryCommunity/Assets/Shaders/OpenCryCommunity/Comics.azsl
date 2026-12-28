@@ -1,0 +1,380 @@
+// Copyright (c) 2025 Pterosoft studio
+// SPDX-License-Identifier: MIT
+//
+// Stylized "ink & hatch" comics effect: outlines, brightness steps, hatching and tint.
+// Ported from Assets/Shaders/Comics.hlsl of CRYENGINE Community Edition, https://github.com/raiogam/-CRYENGINE-Community-Edition-
+// Changed for Atom: resources, reversed depth, and values from the r_comics* console variables. The input from CryEngine's
+// voxel lighting, which Atom does not have, is gone. smoothstep with descending edges,
+// which Vulkan leaves undefined, was turned around.
+
+#include <Atom/Features/SrgSemantics.azsli>
+#include <Atom/Features/PostProcessing/FullscreenPixelInfo.azsli>
+#include <Atom/Features/PostProcessing/FullscreenVertex.azsli>
+
+ShaderResourceGroup PassSrg : SRG_PerPass
+{
+    Texture2D<float4> m_color;
+    Texture2D<float> m_depth;
+
+    Sampler m_linearClamp
+    {
+        MinFilter = Linear;
+        MagFilter = Linear;
+        MipFilter = Point;
+        AddressU = Clamp;
+        AddressV = Clamp;
+        AddressW = Clamp;
+    };
+    Sampler m_pointClamp
+    {
+        MinFilter = Point;
+        MagFilter = Point;
+        MipFilter = Point;
+        AddressU = Clamp;
+        AddressV = Clamp;
+        AddressW = Clamp;
+    };
+
+    float4 m_style; // blend, brightness steps, saturation, hatching
+    float4 m_ink;   // outline darkness, outline width in pixels, edge threshold, unused
+    float4 m_tint;  // color, strength
+}
+
+#define COMICS_STYLE_BOOST  0.75
+#define EDGE_DEPTH_SCALE    (1.15 * COMICS_STYLE_BOOST)
+#define EDGE_LUMA_SCALE     (1.20 * COMICS_STYLE_BOOST)
+#define STYLE_BLEND         (PassSrg::m_style.x)
+#define POSTERIZE_LEVELS    (PassSrg::m_style.y)
+#define COLOR_SATURATION    (PassSrg::m_style.z * COMICS_STYLE_BOOST)
+#define STROKE_INTENSITY    (PassSrg::m_style.w * COMICS_STYLE_BOOST)
+#define OUTLINE_STRENGTH    (PassSrg::m_ink.x * COMICS_STYLE_BOOST)
+#define OUTLINE_WIDTH_PX    (PassSrg::m_ink.y)
+#define EDGE_THRESHOLD      (PassSrg::m_ink.z)
+#define TINT_STRENGTH       (PassSrg::m_tint.w)
+#define EDGE_POWER          0.65
+#define OUTLINE_MIN_VISIBILITY 0.14
+// Atom clears depth to 0, the farthest value. Only that is sky.
+#define SKY_SOFT_WIDTH      0.00001
+
+static const float3 LumaWeights = float3(0.299, 0.587, 0.114);
+float Luma(float3 c)
+{
+    return dot(c, LumaWeights);
+}
+
+float3 AdjustSaturation(float3 c, float sat)
+{
+    float g = Luma(c);
+    return lerp(float3(g, g, g), c, sat);
+}
+
+float3 PosterizeLuma(float3 c, float levels)
+{
+    float l = Luma(c);
+    float n = max(2.0, levels);
+    float q = floor(l * n + 0.5) / n;
+    float3 chroma = c / max(l, 1e-4);
+    return saturate(chroma * q);
+}
+
+float3 PosterizeRGB(float3 c, float levels)
+{
+    float n = max(0.5, levels);
+    return floor(c * n + 0.5) / n;
+}
+
+float Hash12(float2 p)
+{
+    float3 p3 = frac(float3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return frac((p3.x + p3.y) * p3.z);
+}
+
+float FetchDepth(float2 uv)
+{
+    return PassSrg::m_depth.SampleLevel(PassSrg::m_pointClamp, uv, 0).r;
+}
+
+float PureSkyMaskFromDepth(float d)
+{
+    float m = 1.0 - smoothstep(0.0, SKY_SOFT_WIDTH, d);
+    return m;
+}
+
+float ComputeSkySunMask(float2 uv, float3 color)
+{
+    uint w, h;
+    PassSrg::m_color.GetDimensions(w, h);
+    float2 texel = 1.0 / float2(w, h);
+
+    float dC = FetchDepth(uv);
+    float dX1 = FetchDepth(uv + float2(texel.x, 0));
+    float dX2 = FetchDepth(uv - float2(texel.x, 0));
+    float dY1 = FetchDepth(uv + float2(0, texel.y));
+    float dY2 = FetchDepth(uv - float2(0, texel.y));
+    float v = (abs(dX1 - dX2) + abs(dY1 - dY2)) * 0.5;
+
+    float farMask = 1.0 - smoothstep(0.0005, 0.004, dC);
+
+    float varMask = 1.0 - saturate(v * 9000.0);
+    float lum = max(color.r, max(color.g, color.b));
+    float highlight = smoothstep(0.78, 0.92, lum);
+    float sunCoreBoost = highlight * saturate(varMask + 0.25);
+
+    float skyMask = farMask * varMask;
+    float skySun = saturate(max(skyMask, sunCoreBoost));
+    return skySun;
+}
+
+float LinePattern(float2 uv, float scale, float thickness)
+{
+    float2 p = uv * scale;
+    float l = frac(p.x + p.y * 0.02);
+    float d = abs(l - 0.5);
+    return 1.0 - smoothstep(thickness * 0.4, thickness, d);
+}
+
+float RotHatch(float2 uv, float scale, float angle, float thickness)
+{
+    float s = sin(angle), c = cos(angle);
+    float2 r = float2(c * uv.x - s * uv.y, s * uv.x + c * uv.y);
+    return LinePattern(r, scale, thickness);
+}
+
+float HatchFactor(float2 uv, float shade)
+{
+    float inv = 1.0 - shade;
+    if (inv <= 0.015) // a little more permissive
+        return 1.0;
+
+    // Denser / slightly finer pattern mix
+    float h1 = RotHatch(uv, 170.0, 0.35, 0.44);
+    float h2 = RotHatch(uv, 170.0, -0.85, 0.44);
+    float h3 = RotHatch(uv, 130.0, 1.30, 0.37);
+    float h4 = RotHatch(uv, 100.0, -1.10, 0.35);
+    float h5 = RotHatch(uv, 85.0, 0.72, 0.33); // extra layer for darkest tones
+
+    float f = 1.0;
+    if (inv > 0.22)
+        f = min(f, h1);
+    if (inv > 0.40)
+        f = min(f, h2);
+    if (inv > 0.58)
+        f = min(f, h3);
+    if (inv > 0.72)
+        f = min(f, h4);
+    if (inv > 0.85)
+        f = min(f, h5);
+
+    float boost = STROKE_INTENSITY * inv * 0.90 * COMICS_STYLE_BOOST;
+    return lerp(1.0, f, boost);
+}
+
+// --- Edge detector ---
+float EdgeFactor(float2 uv)
+{
+    float dCenter = FetchDepth(uv);
+    if (PureSkyMaskFromDepth(dCenter) > 0.999) return 0;
+
+    uint w, h;
+    PassSrg::m_color.GetDimensions(w, h);
+    float2 size = float2(w, h);
+    float2 texel = 1.0 / size;
+
+    const float HF_SUPPRESS_STRENGTH = 0.80;
+    const float DEPTH_PREF = 1.55 * COMICS_STYLE_BOOST;
+    const float WIDE_SCALE = 1.05;
+    const float COLOR_EDGE_MIN_DEPTH = 0.00025;
+    const float COLOR_EDGE_MAX_DEPTH = 0.0018;
+
+    float2 o1 = texel * OUTLINE_WIDTH_PX;
+    float2 o2 = texel * (OUTLINE_WIDTH_PX * 2.4);
+
+    float3 c = PassSrg::m_color.SampleLevel(PassSrg::m_linearClamp, uv, 0).rgb;
+    float3 cxp = PassSrg::m_color.SampleLevel(PassSrg::m_linearClamp, uv + float2(o1.x, 0), 0).rgb;
+    float3 cxn = PassSrg::m_color.SampleLevel(PassSrg::m_linearClamp, uv - float2(o1.x, 0), 0).rgb;
+    float3 cyp = PassSrg::m_color.SampleLevel(PassSrg::m_linearClamp, uv + float2(0, o1.y), 0).rgb;
+    float3 cyn = PassSrg::m_color.SampleLevel(PassSrg::m_linearClamp, uv - float2(0, o1.y), 0).rgb;
+    float3 c_pp = PassSrg::m_color.SampleLevel(PassSrg::m_linearClamp, uv + o1, 0).rgb;
+    float3 c_nn = PassSrg::m_color.SampleLevel(PassSrg::m_linearClamp, uv - o1, 0).rgb;
+    float3 c_pn = PassSrg::m_color.SampleLevel(PassSrg::m_linearClamp, uv + float2(o1.x, -o1.y), 0).rgb;
+    float3 c_np = PassSrg::m_color.SampleLevel(PassSrg::m_linearClamp, uv + float2(-o1.x, o1.y), 0).rgb;
+
+    float l = Luma(c);
+    float lxp = Luma(cxp), lxn = Luma(cxn);
+    float lyp = Luma(cyp), lyn = Luma(cyn);
+    float l_pp = Luma(c_pp), l_nn = Luma(c_nn);
+    float l_pn = Luma(c_pn), l_np = Luma(c_np);
+
+    float gx = lxp - lxn;
+    float gy = lyp - lyn;
+    float lumEdgeOrtho = (abs(gx) + abs(gy)) * 0.5;
+    float lumEdgeDiag = (abs(l_pp - l_nn) + abs(l_pn - l_np)) * 0.5;
+    float lumEdgeNarrow = max(lumEdgeOrtho, lumEdgeDiag);
+
+    float3 cxp2 = PassSrg::m_color.SampleLevel(PassSrg::m_linearClamp, uv + float2(o2.x, 0), 0).rgb;
+    float3 cxn2 = PassSrg::m_color.SampleLevel(PassSrg::m_linearClamp, uv - float2(o2.x, 0), 0).rgb;
+    float3 cyp2 = PassSrg::m_color.SampleLevel(PassSrg::m_linearClamp, uv + float2(0, o2.y), 0).rgb;
+    float3 cyn2 = PassSrg::m_color.SampleLevel(PassSrg::m_linearClamp, uv - float2(0, o2.y), 0).rgb;
+    float lumEdgeWide = (abs(Luma(cxp2) - Luma(cxn2)) + abs(Luma(cyp2) - Luma(cyn2))) * 0.5;
+
+    float hfRatio = (lumEdgeNarrow > 1e-4) ? (lumEdgeNarrow - lumEdgeWide) / lumEdgeNarrow : 0.0;
+    float hfMask = saturate(hfRatio * 4.0);
+    float filteredLumEdge = lumEdgeNarrow * (1.0 - hfMask * HF_SUPPRESS_STRENGTH);
+
+    float dxp = FetchDepth(uv + float2(o1.x, 0));
+    float dxn = FetchDepth(uv - float2(o1.x, 0));
+    float dyp = FetchDepth(uv + float2(0, o1.y));
+    float dyn = FetchDepth(uv - float2(0, o1.y));
+    float dgx = dxp - dxn;
+    float dgy = dyp - dyn;
+    float depthEdgeOrtho = (abs(dgx) + abs(dgy));
+    float d_pp = FetchDepth(uv + o1);
+    float d_nn = FetchDepth(uv - o1);
+    float d_pn = FetchDepth(uv + float2(o1.x, -o1.y));
+    float d_np = FetchDepth(uv + float2(-o1.x, o1.y));
+    float depthEdgeDiag = (abs(d_pp - d_nn) + abs(d_pn - d_np)) * 0.5;
+    float depthEdgeNarrow = max(depthEdgeOrtho, depthEdgeDiag);
+
+    float d2xp = FetchDepth(uv + float2(o2.x, 0));
+    float d2xn = FetchDepth(uv - float2(o2.x, 0));
+    float d2yp = FetchDepth(uv + float2(0, o2.y));
+    float d2yn = FetchDepth(uv - float2(0, o2.y));
+    float depthEdgeWide = abs(d2xp - d2xn) + abs(d2yp - d2yn);
+
+    float depthSupport = smoothstep(COLOR_EDGE_MIN_DEPTH, COLOR_EDGE_MAX_DEPTH,
+                                    depthEdgeNarrow + depthEdgeWide * 0.30);
+
+    float colorStructuralFactor = saturate(depthSupport + (1.0 - hfMask) * 0.60);
+    filteredLumEdge *= colorStructuralFactor;
+
+    float edgeRaw =
+        EDGE_LUMA_SCALE * (filteredLumEdge * (1.0 + lumEdgeWide * WIDE_SCALE)) +
+        EDGE_DEPTH_SCALE * (depthEdgeNarrow * DEPTH_PREF + depthEdgeWide * 0.60);
+
+    float silhouetteBoost = smoothstep(EDGE_THRESHOLD * 1.2, EDGE_THRESHOLD * 4.0, depthEdgeWide);
+    edgeRaw *= (1.0 + 1.05 * silhouetteBoost * COMICS_STYLE_BOOST);
+
+    float edge = smoothstep(EDGE_THRESHOLD, EDGE_THRESHOLD * 2.4, edgeRaw);
+    return saturate(edge);
+}
+
+float3 WarmCoolGradeSoft(float3 c)
+{
+    float l = Luma(c);
+    float3 cool = float3(0.92, 0.96, 1.04);
+    float3 warm = float3(1.06, 1.00, 0.94);
+    float t = saturate((l - 0.32) / 0.42);
+    float3 graded = lerp(cool * c, warm * c, t);
+    return lerp(c, graded, STYLE_BLEND * 0.95 * COMICS_STYLE_BOOST);
+}
+
+float3 ApplyTint(float3 c)
+{
+    return lerp(c, c * (PassSrg::m_tint.xyz * (1.0 + 0.15 * COMICS_STYLE_BOOST)), saturate(TINT_STRENGTH));
+}
+
+PSOutput MainPS(VSOutput IN)
+{
+    float3 original = PassSrg::m_color.SampleLevel(PassSrg::m_linearClamp, IN.m_texCoord, 0).rgb;
+    float depthCenter = FetchDepth(IN.m_texCoord);
+    float pureSkyMask = PureSkyMaskFromDepth(depthCenter);
+
+    float targetSat = lerp(1.0, COLOR_SATURATION, STYLE_BLEND);
+    float3 styled = AdjustSaturation(original, targetSat);
+    styled = WarmCoolGradeSoft(styled);
+    styled = ApplyTint(styled);
+
+    float skySunMask = ComputeSkySunMask(IN.m_texCoord, original);
+    if (pureSkyMask > 0.5)
+        skySunMask = 1.0;
+
+    float sunCoreMask = 0.0;
+    if (skySunMask > 0.0)
+    {
+        sunCoreMask = smoothstep(0.90, 0.98, max(original.r, max(original.g, original.b))) * skySunMask;
+        if (pureSkyMask > 0.5)
+            sunCoreMask *= 0.0;
+    }
+
+    bool allowStyle = pureSkyMask < 0.999;
+
+    float adaptiveLevels = POSTERIZE_LEVELS;
+    adaptiveLevels = max(2.0, adaptiveLevels);
+    adaptiveLevels += (skySunMask - sunCoreMask) * 2.5;
+
+    float3 preQuant = styled;
+    if (allowStyle && skySunMask > 0.0 && sunCoreMask < 0.4)
+    {
+        uint sw, sh;
+        PassSrg::m_color.GetDimensions(sw, sh);
+        float2 ip = floor(IN.m_texCoord * float2(sw, sh));
+        float noise = Hash12(ip);
+        float dAmp = (0.50 / (adaptiveLevels + 1.0)) * skySunMask * COMICS_STYLE_BOOST;
+        if (pureSkyMask > 0.5)
+            dAmp *= 0.0;
+        preQuant = saturate(preQuant + (noise - 0.5) * dAmp);
+    }
+    if (allowStyle)
+    {
+        float3 pRGB = PosterizeRGB(preQuant, adaptiveLevels);
+        float3 pLuma = PosterizeLuma(pRGB, adaptiveLevels * 0.60);
+        float3 posterized = pLuma;
+
+        float styleCurve = smoothstep(0.0, 1.0, STYLE_BLEND);
+        float posterBlend = saturate(styleCurve * 4.2 * COMICS_STYLE_BOOST);
+
+        float skyReduce = lerp(1.0, 0.28, skySunMask);
+        float sunReduce = lerp(1.0, 0.12, sunCoreMask);
+        posterBlend *= skyReduce * sunReduce;
+
+        styled = lerp(styled, posterized, posterBlend * (1.15 * COMICS_STYLE_BOOST) * (1.0 - pureSkyMask));
+    }
+
+    if (pureSkyMask < 0.999)
+    {
+        float shade = Luma(styled);
+        float hatch = HatchFactor(IN.m_texCoord, shade);
+        float hatchSuppression = lerp(1.0, 0.04, skySunMask);
+        hatchSuppression = lerp(hatchSuppression, 0.0, sunCoreMask);
+        hatchSuppression *= (1.0 - pureSkyMask);
+        styled = lerp(styled, styled * lerp(1.0, hatch, hatchSuppression),
+                      saturate((STYLE_BLEND * 1.25) * COMICS_STYLE_BOOST));
+    }
+
+    float edge = 0.0;
+    if (pureSkyMask < 0.999)
+    {
+        edge = EdgeFactor(IN.m_texCoord);
+        if (pureSkyMask < 0.999)
+        {
+            uint w, h;
+            PassSrg::m_color.GetDimensions(w, h);
+            float2 texel = 1.0 / float2(w, h);
+            float eL = EdgeFactor(IN.m_texCoord + float2(-texel.x * OUTLINE_WIDTH_PX, 0));
+            float eR = EdgeFactor(IN.m_texCoord + float2(texel.x * OUTLINE_WIDTH_PX, 0));
+            float eT = EdgeFactor(IN.m_texCoord + float2(0, texel.y * OUTLINE_WIDTH_PX));
+            float eB = EdgeFactor(IN.m_texCoord + float2(0, -texel.y * OUTLINE_WIDTH_PX));
+            edge = max(edge, max(max(eL, eR), max(eT, eB)));
+        }
+        edge = pow(saturate(edge), EDGE_POWER);
+    }
+
+    float outlineAlpha = edge * OUTLINE_STRENGTH * 3.6 * COMICS_STYLE_BOOST;
+    outlineAlpha *= lerp(1.0, 0.22, skySunMask * (1.0 - pureSkyMask));
+    outlineAlpha *= (1.0 - sunCoreMask);
+    outlineAlpha = max(outlineAlpha, edge * OUTLINE_MIN_VISIBILITY);
+
+    float3 inkColor = float3(0.04, 0.04, 0.045);
+    float3 baseCol = styled;
+
+    float3 finalCol = baseCol * (1.0 - outlineAlpha * 0.88) +
+                      inkColor * (outlineAlpha * 0.88);
+
+    finalCol = lerp(finalCol, original, pureSkyMask);
+    finalCol = lerp(finalCol, original, sunCoreMask * 0.80);
+
+    PSOutput OUT;
+    OUT.m_color = float4(saturate(finalCol), 1.0);
+    return OUT;
+}

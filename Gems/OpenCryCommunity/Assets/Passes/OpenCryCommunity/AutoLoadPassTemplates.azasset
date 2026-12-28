@@ -1,0 +1,21 @@
+{
+    "Type": "JsonSerialization",
+    "Version": 1,
+    "ClassName": "AssetAliasesSourceData",
+    "ClassData": {
+        "AssetPaths": [
+            {
+                "Name": "OpenCryComicsParentTemplate",
+                "Path": "Passes/OpenCryCommunity/ComicsParent.pass"
+            },
+            {
+                "Name": "OpenCryComicsCopyTemplate",
+                "Path": "Passes/OpenCryCommunity/ComicsCopy.pass"
+            },
+            {
+                "Name": "OpenCryComicsTemplate",
+                "Path": "Passes/OpenCryCommunity/Comics.pass"
+            }
+        ]
+    }
+}

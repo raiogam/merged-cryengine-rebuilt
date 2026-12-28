@@ -3,7 +3,7 @@
 """OpenCryBridge for Open 3D Engine, as one text file.
 
 Save this text as OpenCryBridge.py and run:  python3 OpenCryBridge.py <folder>
-It creates <folder>/OpenCryBridge and <folder>/OpenCryBridgeUi. Then read OpenCryBridge/README.md.
+It creates the Gems OpenCryBridge, OpenCryBridgeUi and OpenCryCommunity in <folder>. Then read OpenCryBridge/README.md.
 """
 import sys
 from pathlib import Path
@@ -7407,7 +7407,7 @@ on how to reach them. License and package columns are a guide: check them before
 
 ## One-file text version
 
-`python3 Scripts/pack_text.py OpenCryBridge.onefile.py` writes both Gems, without `External/sbox`, as one text file.
+`python3 Scripts/pack_text.py OpenCryBridge.onefile.py` writes all three Gems, without `External/sbox`, as one text file.
 Paste it anywhere, save it, and run `python3 OpenCryBridge.onefile.py ~/o3de/Gems`. `setup.py` then fetches the s&box
 sources from GitHub.
 
@@ -8254,7 +8254,7 @@ if __name__ == "__main__":
 FILES['OpenCryBridge/Scripts/pack_text.py'] = '''
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0 OR MIT
-"""Write both Gems as one text file that can be pasted anywhere and unpacks itself.
+"""Write the Gems as one text file that can be pasted anywhere and unpacks itself.
 
 External/sbox is left out for its size. Scripts/setup.py fetches it on the other machine.
 
@@ -8271,7 +8271,7 @@ HEAD = \'\'\'#!/usr/bin/env python3
 """OpenCryBridge for Open 3D Engine, as one text file.
 
 Save this text as OpenCryBridge.py and run:  python3 OpenCryBridge.py <folder>
-It creates <folder>/OpenCryBridge and <folder>/OpenCryBridgeUi. Then read OpenCryBridge/README.md.
+It creates the Gems OpenCryBridge, OpenCryBridgeUi and OpenCryCommunity in <folder>. Then read OpenCryBridge/README.md.
 """
 import sys
 from pathlib import Path
@@ -8283,7 +8283,7 @@ def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
     root = Path(sys.argv[1]).expanduser()
-    for gem in ("OpenCryBridge", "OpenCryBridgeUi"):
+    for gem in ("OpenCryBridge", "OpenCryBridgeUi", "OpenCryCommunity"):
         if (root / gem).exists():
             sys.exit(f"{root / gem} already exists. Nothing was changed.")
     for name, text in FILES.items():
@@ -8300,7 +8300,7 @@ main()
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
-    listed = subprocess.run(["git", "ls-files", "-co", "--exclude-standard", "-z", "OpenCryBridge", "OpenCryBridgeUi"], cwd=GEM.parent, capture_output=True, check=True).stdout
+    listed = subprocess.run(["git", "ls-files", "-co", "--exclude-standard", "-z", "OpenCryBridge", "OpenCryBridgeUi", "OpenCryCommunity"], cwd=GEM.parent, capture_output=True, check=True).stdout
     parts = [HEAD]
     for name in sorted(n for n in listed.decode().split("\\0") if n and not n.startswith("OpenCryBridge/External/")):
         text = (GEM.parent / name).read_bytes().decode("utf-8")
@@ -8401,6 +8401,9 @@ def main():
         # Shows the panels. It lies next to this Gem and has no use without the s&box libraries.
         if not args.without_sbox and (GEM.parent / "OpenCryBridgeUi").exists():
             gems.append(GEM.parent / "OpenCryBridgeUi")
+        # Effects and themes that work on their own.
+        if (GEM.parent / "OpenCryCommunity").exists():
+            gems.append(GEM.parent / "OpenCryCommunity")
         for gem in gems:
             run(cli, "register", "--gem-path", gem)
             run(cli, "enable-gem", "--gem-name", gem.name, "--project-path", args.project)
@@ -9398,11 +9401,4537 @@ FILES['OpenCryBridgeUi/gem.json'] = '''
 }
 '''
 
+FILES['OpenCryCommunity/Assets/Passes/OpenCryCommunity/AutoLoadPassTemplates.azasset'] = '''
+{
+    "Type": "JsonSerialization",
+    "Version": 1,
+    "ClassName": "AssetAliasesSourceData",
+    "ClassData": {
+        "AssetPaths": [
+            {
+                "Name": "OpenCryComicsParentTemplate",
+                "Path": "Passes/OpenCryCommunity/ComicsParent.pass"
+            },
+            {
+                "Name": "OpenCryComicsCopyTemplate",
+                "Path": "Passes/OpenCryCommunity/ComicsCopy.pass"
+            },
+            {
+                "Name": "OpenCryComicsTemplate",
+                "Path": "Passes/OpenCryCommunity/Comics.pass"
+            }
+        ]
+    }
+}
+'''
+
+FILES['OpenCryCommunity/Assets/Passes/OpenCryCommunity/Comics.pass'] = '''
+{
+    "Type": "JsonSerialization",
+    "Version": 1,
+    "ClassName": "PassAsset",
+    "ClassData": {
+        "PassTemplate": {
+            "Name": "OpenCryComicsTemplate",
+            "PassClass": "OpenCryComicsPass",
+            "Slots": [
+                {
+                    "Name": "Color",
+                    "ShaderInputName": "m_color",
+                    "SlotType": "Input",
+                    "ScopeAttachmentUsage": "Shader"
+                },
+                {
+                    "Name": "Depth",
+                    "SlotType": "Input",
+                    "ScopeAttachmentUsage": "Shader",
+                    "ImageViewDesc": {
+                        "AspectFlags": [
+                            "Depth"
+                        ]
+                    },
+                    "ShaderInputName": "m_depth"
+                },
+                {
+                    "Name": "InputOutput",
+                    "SlotType": "InputOutput",
+                    "ScopeAttachmentUsage": "RenderTarget"
+                }
+            ],
+            "PassData": {
+                "$type": "FullscreenTrianglePassData",
+                "ShaderAsset": {
+                    "FilePath": "Shaders/OpenCryCommunity/Comics.shader"
+                }
+            }
+        }
+    }
+}
+'''
+
+FILES['OpenCryCommunity/Assets/Passes/OpenCryCommunity/ComicsCopy.pass'] = '''
+{
+    "Type": "JsonSerialization",
+    "Version": 1,
+    "ClassName": "PassAsset",
+    "ClassData": {
+        "PassTemplate": {
+            "Name": "OpenCryComicsCopyTemplate",
+            "PassClass": "FullScreenTriangle",
+            "Slots": [
+                {
+                    "Name": "Input",
+                    "SlotType": "Input",
+                    "ScopeAttachmentUsage": "Shader"
+                },
+                {
+                    "Name": "Output",
+                    "SlotType": "Output",
+                    "ScopeAttachmentUsage": "RenderTarget",
+                    "LoadStoreAction": {
+                        "LoadAction": "DontCare"
+                    }
+                }
+            ],
+            "ImageAttachments": [
+                {
+                    "Name": "Picture",
+                    "SizeSource": {
+                        "Source": {
+                            "Pass": "This",
+                            "Attachment": "Input"
+                        }
+                    },
+                    "FormatSource": {
+                        "Pass": "This",
+                        "Attachment": "Input"
+                    },
+                    "ImageDescriptor": {
+                        "SharedQueueMask": "Graphics"
+                    }
+                }
+            ],
+            "Connections": [
+                {
+                    "LocalSlot": "Output",
+                    "AttachmentRef": {
+                        "Pass": "This",
+                        "Attachment": "Picture"
+                    }
+                }
+            ],
+            "PassData": {
+                "$type": "FullscreenTrianglePassData",
+                "ShaderAsset": {
+                    "FilePath": "Shaders/PostProcessing/FullscreenCopy.shader"
+                }
+            }
+        }
+    }
+}
+'''
+
+FILES['OpenCryCommunity/Assets/Passes/OpenCryCommunity/ComicsParent.pass'] = '''
+{
+    "Type": "JsonSerialization",
+    "Version": 1,
+    "ClassName": "PassAsset",
+    "ClassData": {
+        "PassTemplate": {
+            "Name": "OpenCryComicsParentTemplate",
+            "PassClass": "ParentPass",
+            "Slots": [
+                {
+                    "Name": "InputOutput",
+                    "SlotType": "InputOutput",
+                    "ScopeAttachmentUsage": "RenderTarget"
+                },
+                {
+                    "Name": "Depth",
+                    "SlotType": "Input",
+                    "ScopeAttachmentUsage": "Shader",
+                    "ImageViewDesc": {
+                        "AspectFlags": [
+                            "Depth"
+                        ]
+                    }
+                }
+            ],
+            "PassRequests": [
+                {
+                    "Name": "Copy",
+                    "TemplateName": "OpenCryComicsCopyTemplate",
+                    "Connections": [
+                        {
+                            "LocalSlot": "Input",
+                            "AttachmentRef": {
+                                "Pass": "Parent",
+                                "Attachment": "InputOutput"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "Name": "Comics",
+                    "TemplateName": "OpenCryComicsTemplate",
+                    "Connections": [
+                        {
+                            "LocalSlot": "Color",
+                            "AttachmentRef": {
+                                "Pass": "Copy",
+                                "Attachment": "Output"
+                            }
+                        },
+                        {
+                            "LocalSlot": "Depth",
+                            "AttachmentRef": {
+                                "Pass": "Parent",
+                                "Attachment": "Depth"
+                            }
+                        },
+                        {
+                            "LocalSlot": "InputOutput",
+                            "AttachmentRef": {
+                                "Pass": "Parent",
+                                "Attachment": "InputOutput"
+                            }
+                        }
+                    ]
+                }
+            ]
+        }
+    }
+}
+'''
+
+FILES['OpenCryCommunity/Assets/ShaderLib/OpenCryCommunity/SimplexNoise.azsli'] = '''
+// Copyright (C) 2011 Ashima Arts. All rights reserved.
+// SPDX-License-Identifier: MIT
+//
+// SimplexNoise(p) for float2, float3 and float4, about -1 to 1. No textures or arrays.
+// Authors: Ian McEwan, Ashima Arts, and Stefan Gustavson. Converted to AZSL from the original GLSL of
+// https://github.com/ashima/webgl-noise at 6abed1e77ed1. License text: Licenses/webgl-noise.txt
+#pragma once
+
+float3 SimplexNoiseMod289(float3 x) {
+  return x - floor(x * (1.0 / 289.0)) * 289.0;
+}
+
+float2 SimplexNoiseMod289(float2 x) {
+  return x - floor(x * (1.0 / 289.0)) * 289.0;
+}
+
+float3 SimplexNoisePermute(float3 x) {
+  return SimplexNoiseMod289(((x*34.0)+10.0)*x);
+}
+
+float SimplexNoise(float2 v)
+{
+  const float4 C = float4(0.211324865405187,  // (3.0-sqrt(3.0))/6.0
+                      0.366025403784439,  // 0.5*(sqrt(3.0)-1.0)
+                     -0.577350269189626,  // -1.0 + 2.0 * C.x
+                      0.024390243902439); // 1.0 / 41.0
+// First corner
+  float2 i  = floor(v + dot(v, C.yy) );
+  float2 x0 = v -   i + dot(i, C.xx);
+
+// Other corners
+  float2 i1;
+  //i1.x = step( x0.y, x0.x ); // x0.x > x0.y ? 1.0 : 0.0
+  //i1.y = 1.0 - i1.x;
+  i1 = (x0.x > x0.y) ? float2(1.0, 0.0) : float2(0.0, 1.0);
+  // x0 = x0 - 0.0 + 0.0 * C.xx ;
+  // x1 = x0 - i1 + 1.0 * C.xx ;
+  // x2 = x0 - 1.0 + 2.0 * C.xx ;
+  float4 x12 = x0.xyxy + C.xxzz;
+  x12.xy -= i1;
+
+// Permutations
+  i = SimplexNoiseMod289(i); // Avoid truncation effects in permutation
+  float3 p = SimplexNoisePermute( SimplexNoisePermute( i.y + float3(0.0, i1.y, 1.0 ))
+        + i.x + float3(0.0, i1.x, 1.0 ));
+
+  float3 m = max(0.5 - float3(dot(x0,x0), dot(x12.xy,x12.xy), dot(x12.zw,x12.zw)), 0.0);
+  m = m*m ;
+  m = m*m ;
+
+// Gradients: 41 points uniformly over a line, mapped onto a diamond.
+// The ring size 17*17 = 289 is close to a multiple of 41 (41*7 = 287)
+
+  float3 x = 2.0 * frac(p * C.www) - 1.0;
+  float3 h = abs(x) - 0.5;
+  float3 ox = floor(x + 0.5);
+  float3 a0 = x - ox;
+
+// Normalise gradients implicitly by scaling m
+// Approximation of: m *= inversesqrt( a0*a0 + h*h );
+  m *= 1.79284291400159 - 0.85373472095314 * ( a0*a0 + h*h );
+
+// Compute final noise value at P
+  float3 g;
+  g.x  = a0.x  * x0.x  + h.x  * x0.y;
+  g.yz = a0.yz * x12.xz + h.yz * x12.yw;
+  return 130.0 * dot(m, g);
+}
+
+float4 SimplexNoiseMod289(float4 x) {
+  return x - floor(x * (1.0 / 289.0)) * 289.0;
+}
+
+float4 SimplexNoisePermute(float4 x) {
+     return SimplexNoiseMod289(((x*34.0)+10.0)*x);
+}
+
+float4 SimplexNoiseTaylorInvSqrt(float4 r)
+{
+  return 1.79284291400159 - 0.85373472095314 * r;
+}
+
+float SimplexNoise(float3 v)
+  {
+  const float2  C = float2(1.0/6.0, 1.0/3.0) ;
+  const float4  D = float4(0.0, 0.5, 1.0, 2.0);
+
+// First corner
+  float3 i  = floor(v + dot(v, C.yyy) );
+  float3 x0 =   v - i + dot(i, C.xxx) ;
+
+// Other corners
+  float3 g = step(x0.yzx, x0.xyz);
+  float3 l = 1.0 - g;
+  float3 i1 = min( g.xyz, l.zxy );
+  float3 i2 = max( g.xyz, l.zxy );
+
+  //   x0 = x0 - 0.0 + 0.0 * C.xxx;
+  //   x1 = x0 - i1  + 1.0 * C.xxx;
+  //   x2 = x0 - i2  + 2.0 * C.xxx;
+  //   x3 = x0 - 1.0 + 3.0 * C.xxx;
+  float3 x1 = x0 - i1 + C.xxx;
+  float3 x2 = x0 - i2 + C.yyy; // 2.0*C.x = 1/3 = C.y
+  float3 x3 = x0 - D.yyy;      // -1.0+3.0*C.x = -0.5 = -D.y
+
+// Permutations
+  i = SimplexNoiseMod289(i);
+  float4 p = SimplexNoisePermute( SimplexNoisePermute( SimplexNoisePermute(
+             i.z + float4(0.0, i1.z, i2.z, 1.0 ))
+           + i.y + float4(0.0, i1.y, i2.y, 1.0 ))
+           + i.x + float4(0.0, i1.x, i2.x, 1.0 ));
+
+// Gradients: 7x7 points over a square, mapped onto an octahedron.
+// The ring size 17*17 = 289 is close to a multiple of 49 (49*6 = 294)
+  float n_ = 0.142857142857; // 1.0/7.0
+  float3  ns = n_ * D.wyz - D.xzx;
+
+  float4 j = p - 49.0 * floor(p * ns.z * ns.z);  //  mod(p,7*7)
+
+  float4 x_ = floor(j * ns.z);
+  float4 y_ = floor(j - 7.0 * x_ );    // mod(j,N)
+
+  float4 x = x_ *ns.x + ns.yyyy;
+  float4 y = y_ *ns.x + ns.yyyy;
+  float4 h = 1.0 - abs(x) - abs(y);
+
+  float4 b0 = float4( x.xy, y.xy );
+  float4 b1 = float4( x.zw, y.zw );
+
+  //float4 s0 = float4(lessThan(b0,0.0))*2.0 - 1.0;
+  //float4 s1 = float4(lessThan(b1,0.0))*2.0 - 1.0;
+  float4 s0 = floor(b0)*2.0 + 1.0;
+  float4 s1 = floor(b1)*2.0 + 1.0;
+  float4 sh = -step(h, float4(0.0, 0.0, 0.0, 0.0));
+
+  float4 a0 = b0.xzyw + s0.xzyw*sh.xxyy ;
+  float4 a1 = b1.xzyw + s1.xzyw*sh.zzww ;
+
+  float3 p0 = float3(a0.xy,h.x);
+  float3 p1 = float3(a0.zw,h.y);
+  float3 p2 = float3(a1.xy,h.z);
+  float3 p3 = float3(a1.zw,h.w);
+
+//Normalise gradients
+  float4 norm = SimplexNoiseTaylorInvSqrt(float4(dot(p0,p0), dot(p1,p1), dot(p2, p2), dot(p3,p3)));
+  p0 *= norm.x;
+  p1 *= norm.y;
+  p2 *= norm.z;
+  p3 *= norm.w;
+
+// Mix final noise value
+  float4 m = max(0.5 - float4(dot(x0,x0), dot(x1,x1), dot(x2,x2), dot(x3,x3)), 0.0);
+  m = m * m;
+  return 105.0 * dot( m*m, float4( dot(p0,x0), dot(p1,x1),
+                                dot(p2,x2), dot(p3,x3) ) );
+}
+
+float SimplexNoiseMod289(float x) {
+  return x - floor(x * (1.0 / 289.0)) * 289.0; }
+
+float SimplexNoisePermute(float x) {
+     return SimplexNoiseMod289(((x*34.0)+10.0)*x);
+}
+
+float SimplexNoiseTaylorInvSqrt(float r)
+{
+  return 1.79284291400159 - 0.85373472095314 * r;
+}
+
+float4 SimplexNoiseGrad4(float j, float4 ip)
+{
+  const float4 ones = float4(1.0, 1.0, 1.0, -1.0);
+  float4 p,s;
+
+  p.xyz = floor( frac(j * ip.xyz) * 7.0) * ip.z - 1.0;
+  p.w = 1.5 - dot(abs(p.xyz), ones.xyz);
+  s = 1.0 - step(0.0, p); // 1 where p is negative
+  p.xyz = p.xyz + (s.xyz*2.0 - 1.0) * s.www;
+
+  return p;
+}
+
+#define SIMPLEX_NOISE_F4 0.309016994374947451
+
+float SimplexNoise(float4 v)
+{
+  const float4  C = float4( 0.138196601125011,  // (5 - sqrt(5))/20  G4
+                        0.276393202250021,  // 2 * G4
+                        0.414589803375032,  // 3 * G4
+                       -0.447213595499958); // -1 + 4 * G4
+
+// First corner
+  float4 i  = floor(v + dot(v, SIMPLEX_NOISE_F4) );
+  float4 x0 = v -   i + dot(i, C.xxxx);
+
+// Other corners
+
+// Rank sorting originally contributed by Bill Licea-Kane, AMD (formerly ATI)
+  float4 i0;
+  float3 isX = step( x0.yzw, x0.xxx );
+  float3 isYZ = step( x0.zww, x0.yyz );
+//  i0.x = dot( isX, float3( 1.0 ) );
+  i0.x = isX.x + isX.y + isX.z;
+  i0.yzw = 1.0 - isX;
+//  i0.y += dot( isYZ.xy, float2( 1.0 ) );
+  i0.y += isYZ.x + isYZ.y;
+  i0.zw += 1.0 - isYZ.xy;
+  i0.z += isYZ.z;
+  i0.w += 1.0 - isYZ.z;
+
+  // i0 now contains the unique values 0,1,2,3 in each channel
+  float4 i3 = clamp( i0, 0.0, 1.0 );
+  float4 i2 = clamp( i0-1.0, 0.0, 1.0 );
+  float4 i1 = clamp( i0-2.0, 0.0, 1.0 );
+
+  //  x0 = x0 - 0.0 + 0.0 * C.xxxx
+  //  x1 = x0 - i1  + 1.0 * C.xxxx
+  //  x2 = x0 - i2  + 2.0 * C.xxxx
+  //  x3 = x0 - i3  + 3.0 * C.xxxx
+  //  x4 = x0 - 1.0 + 4.0 * C.xxxx
+  float4 x1 = x0 - i1 + C.xxxx;
+  float4 x2 = x0 - i2 + C.yyyy;
+  float4 x3 = x0 - i3 + C.zzzz;
+  float4 x4 = x0 + C.wwww;
+
+// Permutations
+  i = SimplexNoiseMod289(i);
+  float j0 = SimplexNoisePermute( SimplexNoisePermute( SimplexNoisePermute( SimplexNoisePermute(i.w) + i.z) + i.y) + i.x);
+  float4 j1 = SimplexNoisePermute( SimplexNoisePermute( SimplexNoisePermute( SimplexNoisePermute (
+             i.w + float4(i1.w, i2.w, i3.w, 1.0 ))
+           + i.z + float4(i1.z, i2.z, i3.z, 1.0 ))
+           + i.y + float4(i1.y, i2.y, i3.y, 1.0 ))
+           + i.x + float4(i1.x, i2.x, i3.x, 1.0 ));
+
+// Gradients: 7x7x6 points over a cube, mapped onto a 4-cross polytope
+// 7*7*6 = 294, which is close to the ring size 17*17 = 289.
+  float4 ip = float4(1.0/294.0, 1.0/49.0, 1.0/7.0, 0.0) ;
+
+  float4 p0 = SimplexNoiseGrad4(j0,   ip);
+  float4 p1 = SimplexNoiseGrad4(j1.x, ip);
+  float4 p2 = SimplexNoiseGrad4(j1.y, ip);
+  float4 p3 = SimplexNoiseGrad4(j1.z, ip);
+  float4 p4 = SimplexNoiseGrad4(j1.w, ip);
+
+// Normalise gradients
+  float4 norm = SimplexNoiseTaylorInvSqrt(float4(dot(p0,p0), dot(p1,p1), dot(p2, p2), dot(p3,p3)));
+  p0 *= norm.x;
+  p1 *= norm.y;
+  p2 *= norm.z;
+  p3 *= norm.w;
+  p4 *= SimplexNoiseTaylorInvSqrt(dot(p4,p4));
+
+// Mix contributions from the five corners
+  float3 m0 = max(0.6 - float3(dot(x0,x0), dot(x1,x1), dot(x2,x2)), 0.0);
+  float2 m1 = max(0.6 - float2(dot(x3,x3), dot(x4,x4)            ), 0.0);
+  m0 = m0 * m0;
+  m1 = m1 * m1;
+  return 49.0 * ( dot(m0*m0, float3( dot( p0, x0 ), dot( p1, x1 ), dot( p2, x2 )))
+               + dot(m1*m1, float2( dot( p3, x3 ), dot( p4, x4 ) ) ) ) ;
+
+}
+#undef SIMPLEX_NOISE_F4
+'''
+
+FILES['OpenCryCommunity/Assets/Shaders/OpenCryCommunity/Comics.azsl'] = '''
+// Copyright (c) 2025 Pterosoft studio
+// SPDX-License-Identifier: MIT
+//
+// Stylized "ink & hatch" comics effect: outlines, brightness steps, hatching and tint.
+// Ported from Assets/Shaders/Comics.hlsl of CRYENGINE Community Edition, https://github.com/raiogam/-CRYENGINE-Community-Edition-
+// Changed for Atom: resources, reversed depth, and values from the r_comics* console variables. The input from CryEngine's
+// voxel lighting, which Atom does not have, is gone. smoothstep with descending edges,
+// which Vulkan leaves undefined, was turned around.
+
+#include <Atom/Features/SrgSemantics.azsli>
+#include <Atom/Features/PostProcessing/FullscreenPixelInfo.azsli>
+#include <Atom/Features/PostProcessing/FullscreenVertex.azsli>
+
+ShaderResourceGroup PassSrg : SRG_PerPass
+{
+    Texture2D<float4> m_color;
+    Texture2D<float> m_depth;
+
+    Sampler m_linearClamp
+    {
+        MinFilter = Linear;
+        MagFilter = Linear;
+        MipFilter = Point;
+        AddressU = Clamp;
+        AddressV = Clamp;
+        AddressW = Clamp;
+    };
+    Sampler m_pointClamp
+    {
+        MinFilter = Point;
+        MagFilter = Point;
+        MipFilter = Point;
+        AddressU = Clamp;
+        AddressV = Clamp;
+        AddressW = Clamp;
+    };
+
+    float4 m_style; // blend, brightness steps, saturation, hatching
+    float4 m_ink;   // outline darkness, outline width in pixels, edge threshold, unused
+    float4 m_tint;  // color, strength
+}
+
+#define COMICS_STYLE_BOOST  0.75
+#define EDGE_DEPTH_SCALE    (1.15 * COMICS_STYLE_BOOST)
+#define EDGE_LUMA_SCALE     (1.20 * COMICS_STYLE_BOOST)
+#define STYLE_BLEND         (PassSrg::m_style.x)
+#define POSTERIZE_LEVELS    (PassSrg::m_style.y)
+#define COLOR_SATURATION    (PassSrg::m_style.z * COMICS_STYLE_BOOST)
+#define STROKE_INTENSITY    (PassSrg::m_style.w * COMICS_STYLE_BOOST)
+#define OUTLINE_STRENGTH    (PassSrg::m_ink.x * COMICS_STYLE_BOOST)
+#define OUTLINE_WIDTH_PX    (PassSrg::m_ink.y)
+#define EDGE_THRESHOLD      (PassSrg::m_ink.z)
+#define TINT_STRENGTH       (PassSrg::m_tint.w)
+#define EDGE_POWER          0.65
+#define OUTLINE_MIN_VISIBILITY 0.14
+// Atom clears depth to 0, the farthest value. Only that is sky.
+#define SKY_SOFT_WIDTH      0.00001
+
+static const float3 LumaWeights = float3(0.299, 0.587, 0.114);
+float Luma(float3 c)
+{
+    return dot(c, LumaWeights);
+}
+
+float3 AdjustSaturation(float3 c, float sat)
+{
+    float g = Luma(c);
+    return lerp(float3(g, g, g), c, sat);
+}
+
+float3 PosterizeLuma(float3 c, float levels)
+{
+    float l = Luma(c);
+    float n = max(2.0, levels);
+    float q = floor(l * n + 0.5) / n;
+    float3 chroma = c / max(l, 1e-4);
+    return saturate(chroma * q);
+}
+
+float3 PosterizeRGB(float3 c, float levels)
+{
+    float n = max(0.5, levels);
+    return floor(c * n + 0.5) / n;
+}
+
+float Hash12(float2 p)
+{
+    float3 p3 = frac(float3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return frac((p3.x + p3.y) * p3.z);
+}
+
+float FetchDepth(float2 uv)
+{
+    return PassSrg::m_depth.SampleLevel(PassSrg::m_pointClamp, uv, 0).r;
+}
+
+float PureSkyMaskFromDepth(float d)
+{
+    float m = 1.0 - smoothstep(0.0, SKY_SOFT_WIDTH, d);
+    return m;
+}
+
+float ComputeSkySunMask(float2 uv, float3 color)
+{
+    uint w, h;
+    PassSrg::m_color.GetDimensions(w, h);
+    float2 texel = 1.0 / float2(w, h);
+
+    float dC = FetchDepth(uv);
+    float dX1 = FetchDepth(uv + float2(texel.x, 0));
+    float dX2 = FetchDepth(uv - float2(texel.x, 0));
+    float dY1 = FetchDepth(uv + float2(0, texel.y));
+    float dY2 = FetchDepth(uv - float2(0, texel.y));
+    float v = (abs(dX1 - dX2) + abs(dY1 - dY2)) * 0.5;
+
+    float farMask = 1.0 - smoothstep(0.0005, 0.004, dC);
+
+    float varMask = 1.0 - saturate(v * 9000.0);
+    float lum = max(color.r, max(color.g, color.b));
+    float highlight = smoothstep(0.78, 0.92, lum);
+    float sunCoreBoost = highlight * saturate(varMask + 0.25);
+
+    float skyMask = farMask * varMask;
+    float skySun = saturate(max(skyMask, sunCoreBoost));
+    return skySun;
+}
+
+float LinePattern(float2 uv, float scale, float thickness)
+{
+    float2 p = uv * scale;
+    float l = frac(p.x + p.y * 0.02);
+    float d = abs(l - 0.5);
+    return 1.0 - smoothstep(thickness * 0.4, thickness, d);
+}
+
+float RotHatch(float2 uv, float scale, float angle, float thickness)
+{
+    float s = sin(angle), c = cos(angle);
+    float2 r = float2(c * uv.x - s * uv.y, s * uv.x + c * uv.y);
+    return LinePattern(r, scale, thickness);
+}
+
+float HatchFactor(float2 uv, float shade)
+{
+    float inv = 1.0 - shade;
+    if (inv <= 0.015) // a little more permissive
+        return 1.0;
+
+    // Denser / slightly finer pattern mix
+    float h1 = RotHatch(uv, 170.0, 0.35, 0.44);
+    float h2 = RotHatch(uv, 170.0, -0.85, 0.44);
+    float h3 = RotHatch(uv, 130.0, 1.30, 0.37);
+    float h4 = RotHatch(uv, 100.0, -1.10, 0.35);
+    float h5 = RotHatch(uv, 85.0, 0.72, 0.33); // extra layer for darkest tones
+
+    float f = 1.0;
+    if (inv > 0.22)
+        f = min(f, h1);
+    if (inv > 0.40)
+        f = min(f, h2);
+    if (inv > 0.58)
+        f = min(f, h3);
+    if (inv > 0.72)
+        f = min(f, h4);
+    if (inv > 0.85)
+        f = min(f, h5);
+
+    float boost = STROKE_INTENSITY * inv * 0.90 * COMICS_STYLE_BOOST;
+    return lerp(1.0, f, boost);
+}
+
+// --- Edge detector ---
+float EdgeFactor(float2 uv)
+{
+    float dCenter = FetchDepth(uv);
+    if (PureSkyMaskFromDepth(dCenter) > 0.999) return 0;
+
+    uint w, h;
+    PassSrg::m_color.GetDimensions(w, h);
+    float2 size = float2(w, h);
+    float2 texel = 1.0 / size;
+
+    const float HF_SUPPRESS_STRENGTH = 0.80;
+    const float DEPTH_PREF = 1.55 * COMICS_STYLE_BOOST;
+    const float WIDE_SCALE = 1.05;
+    const float COLOR_EDGE_MIN_DEPTH = 0.00025;
+    const float COLOR_EDGE_MAX_DEPTH = 0.0018;
+
+    float2 o1 = texel * OUTLINE_WIDTH_PX;
+    float2 o2 = texel * (OUTLINE_WIDTH_PX * 2.4);
+
+    float3 c = PassSrg::m_color.SampleLevel(PassSrg::m_linearClamp, uv, 0).rgb;
+    float3 cxp = PassSrg::m_color.SampleLevel(PassSrg::m_linearClamp, uv + float2(o1.x, 0), 0).rgb;
+    float3 cxn = PassSrg::m_color.SampleLevel(PassSrg::m_linearClamp, uv - float2(o1.x, 0), 0).rgb;
+    float3 cyp = PassSrg::m_color.SampleLevel(PassSrg::m_linearClamp, uv + float2(0, o1.y), 0).rgb;
+    float3 cyn = PassSrg::m_color.SampleLevel(PassSrg::m_linearClamp, uv - float2(0, o1.y), 0).rgb;
+    float3 c_pp = PassSrg::m_color.SampleLevel(PassSrg::m_linearClamp, uv + o1, 0).rgb;
+    float3 c_nn = PassSrg::m_color.SampleLevel(PassSrg::m_linearClamp, uv - o1, 0).rgb;
+    float3 c_pn = PassSrg::m_color.SampleLevel(PassSrg::m_linearClamp, uv + float2(o1.x, -o1.y), 0).rgb;
+    float3 c_np = PassSrg::m_color.SampleLevel(PassSrg::m_linearClamp, uv + float2(-o1.x, o1.y), 0).rgb;
+
+    float l = Luma(c);
+    float lxp = Luma(cxp), lxn = Luma(cxn);
+    float lyp = Luma(cyp), lyn = Luma(cyn);
+    float l_pp = Luma(c_pp), l_nn = Luma(c_nn);
+    float l_pn = Luma(c_pn), l_np = Luma(c_np);
+
+    float gx = lxp - lxn;
+    float gy = lyp - lyn;
+    float lumEdgeOrtho = (abs(gx) + abs(gy)) * 0.5;
+    float lumEdgeDiag = (abs(l_pp - l_nn) + abs(l_pn - l_np)) * 0.5;
+    float lumEdgeNarrow = max(lumEdgeOrtho, lumEdgeDiag);
+
+    float3 cxp2 = PassSrg::m_color.SampleLevel(PassSrg::m_linearClamp, uv + float2(o2.x, 0), 0).rgb;
+    float3 cxn2 = PassSrg::m_color.SampleLevel(PassSrg::m_linearClamp, uv - float2(o2.x, 0), 0).rgb;
+    float3 cyp2 = PassSrg::m_color.SampleLevel(PassSrg::m_linearClamp, uv + float2(0, o2.y), 0).rgb;
+    float3 cyn2 = PassSrg::m_color.SampleLevel(PassSrg::m_linearClamp, uv - float2(0, o2.y), 0).rgb;
+    float lumEdgeWide = (abs(Luma(cxp2) - Luma(cxn2)) + abs(Luma(cyp2) - Luma(cyn2))) * 0.5;
+
+    float hfRatio = (lumEdgeNarrow > 1e-4) ? (lumEdgeNarrow - lumEdgeWide) / lumEdgeNarrow : 0.0;
+    float hfMask = saturate(hfRatio * 4.0);
+    float filteredLumEdge = lumEdgeNarrow * (1.0 - hfMask * HF_SUPPRESS_STRENGTH);
+
+    float dxp = FetchDepth(uv + float2(o1.x, 0));
+    float dxn = FetchDepth(uv - float2(o1.x, 0));
+    float dyp = FetchDepth(uv + float2(0, o1.y));
+    float dyn = FetchDepth(uv - float2(0, o1.y));
+    float dgx = dxp - dxn;
+    float dgy = dyp - dyn;
+    float depthEdgeOrtho = (abs(dgx) + abs(dgy));
+    float d_pp = FetchDepth(uv + o1);
+    float d_nn = FetchDepth(uv - o1);
+    float d_pn = FetchDepth(uv + float2(o1.x, -o1.y));
+    float d_np = FetchDepth(uv + float2(-o1.x, o1.y));
+    float depthEdgeDiag = (abs(d_pp - d_nn) + abs(d_pn - d_np)) * 0.5;
+    float depthEdgeNarrow = max(depthEdgeOrtho, depthEdgeDiag);
+
+    float d2xp = FetchDepth(uv + float2(o2.x, 0));
+    float d2xn = FetchDepth(uv - float2(o2.x, 0));
+    float d2yp = FetchDepth(uv + float2(0, o2.y));
+    float d2yn = FetchDepth(uv - float2(0, o2.y));
+    float depthEdgeWide = abs(d2xp - d2xn) + abs(d2yp - d2yn);
+
+    float depthSupport = smoothstep(COLOR_EDGE_MIN_DEPTH, COLOR_EDGE_MAX_DEPTH,
+                                    depthEdgeNarrow + depthEdgeWide * 0.30);
+
+    float colorStructuralFactor = saturate(depthSupport + (1.0 - hfMask) * 0.60);
+    filteredLumEdge *= colorStructuralFactor;
+
+    float edgeRaw =
+        EDGE_LUMA_SCALE * (filteredLumEdge * (1.0 + lumEdgeWide * WIDE_SCALE)) +
+        EDGE_DEPTH_SCALE * (depthEdgeNarrow * DEPTH_PREF + depthEdgeWide * 0.60);
+
+    float silhouetteBoost = smoothstep(EDGE_THRESHOLD * 1.2, EDGE_THRESHOLD * 4.0, depthEdgeWide);
+    edgeRaw *= (1.0 + 1.05 * silhouetteBoost * COMICS_STYLE_BOOST);
+
+    float edge = smoothstep(EDGE_THRESHOLD, EDGE_THRESHOLD * 2.4, edgeRaw);
+    return saturate(edge);
+}
+
+float3 WarmCoolGradeSoft(float3 c)
+{
+    float l = Luma(c);
+    float3 cool = float3(0.92, 0.96, 1.04);
+    float3 warm = float3(1.06, 1.00, 0.94);
+    float t = saturate((l - 0.32) / 0.42);
+    float3 graded = lerp(cool * c, warm * c, t);
+    return lerp(c, graded, STYLE_BLEND * 0.95 * COMICS_STYLE_BOOST);
+}
+
+float3 ApplyTint(float3 c)
+{
+    return lerp(c, c * (PassSrg::m_tint.xyz * (1.0 + 0.15 * COMICS_STYLE_BOOST)), saturate(TINT_STRENGTH));
+}
+
+PSOutput MainPS(VSOutput IN)
+{
+    float3 original = PassSrg::m_color.SampleLevel(PassSrg::m_linearClamp, IN.m_texCoord, 0).rgb;
+    float depthCenter = FetchDepth(IN.m_texCoord);
+    float pureSkyMask = PureSkyMaskFromDepth(depthCenter);
+
+    float targetSat = lerp(1.0, COLOR_SATURATION, STYLE_BLEND);
+    float3 styled = AdjustSaturation(original, targetSat);
+    styled = WarmCoolGradeSoft(styled);
+    styled = ApplyTint(styled);
+
+    float skySunMask = ComputeSkySunMask(IN.m_texCoord, original);
+    if (pureSkyMask > 0.5)
+        skySunMask = 1.0;
+
+    float sunCoreMask = 0.0;
+    if (skySunMask > 0.0)
+    {
+        sunCoreMask = smoothstep(0.90, 0.98, max(original.r, max(original.g, original.b))) * skySunMask;
+        if (pureSkyMask > 0.5)
+            sunCoreMask *= 0.0;
+    }
+
+    bool allowStyle = pureSkyMask < 0.999;
+
+    float adaptiveLevels = POSTERIZE_LEVELS;
+    adaptiveLevels = max(2.0, adaptiveLevels);
+    adaptiveLevels += (skySunMask - sunCoreMask) * 2.5;
+
+    float3 preQuant = styled;
+    if (allowStyle && skySunMask > 0.0 && sunCoreMask < 0.4)
+    {
+        uint sw, sh;
+        PassSrg::m_color.GetDimensions(sw, sh);
+        float2 ip = floor(IN.m_texCoord * float2(sw, sh));
+        float noise = Hash12(ip);
+        float dAmp = (0.50 / (adaptiveLevels + 1.0)) * skySunMask * COMICS_STYLE_BOOST;
+        if (pureSkyMask > 0.5)
+            dAmp *= 0.0;
+        preQuant = saturate(preQuant + (noise - 0.5) * dAmp);
+    }
+    if (allowStyle)
+    {
+        float3 pRGB = PosterizeRGB(preQuant, adaptiveLevels);
+        float3 pLuma = PosterizeLuma(pRGB, adaptiveLevels * 0.60);
+        float3 posterized = pLuma;
+
+        float styleCurve = smoothstep(0.0, 1.0, STYLE_BLEND);
+        float posterBlend = saturate(styleCurve * 4.2 * COMICS_STYLE_BOOST);
+
+        float skyReduce = lerp(1.0, 0.28, skySunMask);
+        float sunReduce = lerp(1.0, 0.12, sunCoreMask);
+        posterBlend *= skyReduce * sunReduce;
+
+        styled = lerp(styled, posterized, posterBlend * (1.15 * COMICS_STYLE_BOOST) * (1.0 - pureSkyMask));
+    }
+
+    if (pureSkyMask < 0.999)
+    {
+        float shade = Luma(styled);
+        float hatch = HatchFactor(IN.m_texCoord, shade);
+        float hatchSuppression = lerp(1.0, 0.04, skySunMask);
+        hatchSuppression = lerp(hatchSuppression, 0.0, sunCoreMask);
+        hatchSuppression *= (1.0 - pureSkyMask);
+        styled = lerp(styled, styled * lerp(1.0, hatch, hatchSuppression),
+                      saturate((STYLE_BLEND * 1.25) * COMICS_STYLE_BOOST));
+    }
+
+    float edge = 0.0;
+    if (pureSkyMask < 0.999)
+    {
+        edge = EdgeFactor(IN.m_texCoord);
+        if (pureSkyMask < 0.999)
+        {
+            uint w, h;
+            PassSrg::m_color.GetDimensions(w, h);
+            float2 texel = 1.0 / float2(w, h);
+            float eL = EdgeFactor(IN.m_texCoord + float2(-texel.x * OUTLINE_WIDTH_PX, 0));
+            float eR = EdgeFactor(IN.m_texCoord + float2(texel.x * OUTLINE_WIDTH_PX, 0));
+            float eT = EdgeFactor(IN.m_texCoord + float2(0, texel.y * OUTLINE_WIDTH_PX));
+            float eB = EdgeFactor(IN.m_texCoord + float2(0, -texel.y * OUTLINE_WIDTH_PX));
+            edge = max(edge, max(max(eL, eR), max(eT, eB)));
+        }
+        edge = pow(saturate(edge), EDGE_POWER);
+    }
+
+    float outlineAlpha = edge * OUTLINE_STRENGTH * 3.6 * COMICS_STYLE_BOOST;
+    outlineAlpha *= lerp(1.0, 0.22, skySunMask * (1.0 - pureSkyMask));
+    outlineAlpha *= (1.0 - sunCoreMask);
+    outlineAlpha = max(outlineAlpha, edge * OUTLINE_MIN_VISIBILITY);
+
+    float3 inkColor = float3(0.04, 0.04, 0.045);
+    float3 baseCol = styled;
+
+    float3 finalCol = baseCol * (1.0 - outlineAlpha * 0.88) +
+                      inkColor * (outlineAlpha * 0.88);
+
+    finalCol = lerp(finalCol, original, pureSkyMask);
+    finalCol = lerp(finalCol, original, sunCoreMask * 0.80);
+
+    PSOutput OUT;
+    OUT.m_color = float4(saturate(finalCol), 1.0);
+    return OUT;
+}
+'''
+
+FILES['OpenCryCommunity/Assets/Shaders/OpenCryCommunity/Comics.shader'] = '''
+{
+    "Source": "Comics.azsl",
+    "DepthStencilState": { "Depth": { "Enable": false } },
+    "ProgramSettings": {
+        "EntryPoints": [
+            { "name": "MainVS", "type": "Vertex" },
+            { "name": "MainPS", "type": "Fragment" }
+        ]
+    }
+}
+'''
+
+FILES['OpenCryCommunity/CMakeLists.txt'] = '''
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+
+o3de_gem_setup("OpenCryCommunity")
+add_subdirectory(Code)
+'''
+
+FILES['OpenCryCommunity/Code/CMakeLists.txt'] = '''
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+
+o3de_pal_dir(pal_dir ${CMAKE_CURRENT_LIST_DIR}/Platform/${PAL_PLATFORM_NAME} "${gem_restricted_path}" "${gem_path}" "${gem_parent_relative_path}")
+include(${pal_dir}/PAL_${PAL_PLATFORM_NAME_LOWERCASE}.cmake OPTIONAL)
+if(NOT PAL_TRAIT_OPENCRYCOMMUNITY_SUPPORTED)
+    return()
+endif()
+
+ly_add_target(
+    NAME ${gem_name} ${PAL_TRAIT_MONOLITHIC_DRIVEN_MODULE_TYPE}
+    NAMESPACE Gem
+    FILES_CMAKE
+        opencrycommunity_files.cmake
+    INCLUDE_DIRECTORIES
+        PRIVATE
+            Source
+    BUILD_DEPENDENCIES
+        PRIVATE
+            AZ::AzFramework
+            Gem::Atom_RPI.Public
+)
+
+ly_add_source_properties(
+    SOURCES
+        Source/Module.cpp
+    PROPERTY COMPILE_DEFINITIONS
+        VALUES
+            O3DE_GEM_NAME=${gem_name}
+            O3DE_GEM_VERSION=${gem_version}
+)
+
+# Servers have no screen, so they do not load it.
+foreach(variant Clients Unified Tools)
+    ly_create_alias(NAME ${gem_name}.${variant} NAMESPACE Gem TARGETS Gem::${gem_name})
+endforeach()
+
+o3de_add_variant_dependencies_for_gem_dependencies(GEM_NAME ${gem_name} VARIANTS Clients Unified Tools)
+'''
+
+FILES['OpenCryCommunity/Code/Platform/Android/PAL_android.cmake'] = '''
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+
+set(PAL_TRAIT_OPENCRYCOMMUNITY_SUPPORTED FALSE)
+'''
+
+FILES['OpenCryCommunity/Code/Platform/Linux/PAL_linux.cmake'] = '''
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+
+set(PAL_TRAIT_OPENCRYCOMMUNITY_SUPPORTED TRUE)
+'''
+
+FILES['OpenCryCommunity/Code/Platform/Mac/PAL_mac.cmake'] = '''
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+
+set(PAL_TRAIT_OPENCRYCOMMUNITY_SUPPORTED FALSE)
+'''
+
+FILES['OpenCryCommunity/Code/Platform/Windows/PAL_windows.cmake'] = '''
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+
+set(PAL_TRAIT_OPENCRYCOMMUNITY_SUPPORTED TRUE)
+'''
+
+FILES['OpenCryCommunity/Code/Platform/iOS/PAL_ios.cmake'] = '''
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+
+set(PAL_TRAIT_OPENCRYCOMMUNITY_SUPPORTED FALSE)
+'''
+
+FILES['OpenCryCommunity/Code/Source/ComicsFeatureProcessor.cpp'] = '''
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+#include "ComicsFeatureProcessor.h"
+#include "ComicsPass.h"
+
+#include <Atom/RPI.Public/Pass/PassSystemInterface.h>
+#include <Atom/RPI.Public/RenderPipeline.h>
+#include <Atom/RPI.Public/Scene.h>
+#include <AzCore/Serialization/SerializeContext.h>
+
+namespace OpenCryCommunity
+{
+    static const char* const ParentPass = "OpenCryComicsPass";
+
+    void ComicsFeatureProcessor::Reflect(AZ::ReflectContext* context)
+    {
+        if (auto* serialize = azrtti_cast<AZ::SerializeContext*>(context))
+        {
+            serialize->Class<ComicsFeatureProcessor, FeatureProcessor>()->Version(0);
+        }
+    }
+
+    void ComicsFeatureProcessor::AddRenderPasses(AZ::RPI::RenderPipeline* pipeline)
+    {
+        using namespace AZ::RPI;
+        const AZ::Name postProcess("PostProcessPass");
+        const AZ::Name depth("DepthPrePass");
+        if (pipeline->GetViewType() != ViewType::Default || pipeline->FindFirstPass(AZ::Name(ParentPass)) ||
+            !pipeline->FindFirstPass(postProcess) || !pipeline->FindFirstPass(depth))
+        {
+            return;
+        }
+
+        PassRequest request;
+        request.m_passName = AZ::Name(ParentPass);
+        request.m_templateName = AZ::Name("OpenCryComicsParentTemplate");
+        request.m_passEnabled = ComicsPass::IsWanted();
+        request.AddInputConnection(PassConnection{ AZ::Name("InputOutput"), PassAttachmentRef{ postProcess, AZ::Name("Output") } });
+        request.AddInputConnection(PassConnection{ AZ::Name("Depth"), PassAttachmentRef{ depth, AZ::Name("Depth") } });
+        if (auto pass = PassSystemInterface::Get()->CreatePassFromRequest(&request))
+        {
+            pipeline->AddPassAfter(pass, postProcess);
+        }
+    }
+
+    void ComicsFeatureProcessor::Simulate(const SimulatePacket&)
+    {
+        for (const auto& pipeline : GetParentScene()->GetRenderPipelines())
+        {
+            if (auto pass = pipeline->FindFirstPass(AZ::Name(ParentPass)))
+            {
+                pass->SetEnabled(ComicsPass::IsWanted());
+            }
+        }
+    }
+} // namespace OpenCryCommunity
+'''
+
+FILES['OpenCryCommunity/Code/Source/ComicsFeatureProcessor.h'] = '''
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+#pragma once
+
+#include <Atom/RPI.Public/FeatureProcessor.h>
+
+namespace OpenCryCommunity
+{
+    //! Puts the comics passes after the post effects of each main pipeline. It changes no pipeline asset.
+    class ComicsFeatureProcessor final : public AZ::RPI::FeatureProcessor
+    {
+    public:
+        AZ_CLASS_ALLOCATOR(ComicsFeatureProcessor, AZ::SystemAllocator);
+        AZ_RTTI(ComicsFeatureProcessor, "{C6F1B0D8-2E57-4A39-9B4C-7D0A3F5E8126}", AZ::RPI::FeatureProcessor);
+
+        static void Reflect(AZ::ReflectContext* context);
+
+        void AddRenderPasses(AZ::RPI::RenderPipeline* pipeline) override;
+        void Simulate(const SimulatePacket& packet) override;
+    };
+} // namespace OpenCryCommunity
+'''
+
+FILES['OpenCryCommunity/Code/Source/ComicsPass.cpp'] = '''
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+#include "ComicsPass.h"
+
+#include <AzCore/Console/IConsole.h>
+#include <AzCore/Math/Color.h>
+#include <AzCore/Math/Vector4.h>
+
+namespace OpenCryCommunity
+{
+    // The defaults are those of the original shader.
+    AZ_CVAR(bool, r_comics, false, nullptr, AZ::ConsoleFunctorFlags::Null, "Draws the game like an inked comic");
+    AZ_CVAR(float, r_comicsBlend, 1.0f, nullptr, AZ::ConsoleFunctorFlags::Null, "How strong the comics style is, 0 to 1");
+    AZ_CVAR(float, r_comicsLevels, 4.0f, nullptr, AZ::ConsoleFunctorFlags::Null, "Comics: number of brightness steps, 2 or more");
+    AZ_CVAR(float, r_comicsSaturation, 1.15f, nullptr, AZ::ConsoleFunctorFlags::Null, "Comics: color saturation");
+    AZ_CVAR(float, r_comicsHatching, 0.85f, nullptr, AZ::ConsoleFunctorFlags::Null, "Comics: strength of the pen strokes in dark areas");
+    AZ_CVAR(float, r_comicsOutline, 0.55f, nullptr, AZ::ConsoleFunctorFlags::Null, "Comics: darkness of the outlines");
+    AZ_CVAR(float, r_comicsOutlineWidth, 1.35f, nullptr, AZ::ConsoleFunctorFlags::Null, "Comics: width of the outlines in pixels");
+    AZ_CVAR(float, r_comicsEdgeThreshold, 0.6f, nullptr, AZ::ConsoleFunctorFlags::Null, "Comics: a lower value finds more outlines");
+    AZ_CVAR(AZ::Color, r_comicsTint, AZ::Color(1.0f, 1.0f, 1.0f, 0.0f), nullptr, AZ::ConsoleFunctorFlags::Null,
+        "Comics: tint, where alpha is its strength");
+
+    AZ::RPI::Ptr<ComicsPass> ComicsPass::Create(const AZ::RPI::PassDescriptor& descriptor)
+    {
+        return aznew ComicsPass(descriptor);
+    }
+
+    bool ComicsPass::IsWanted()
+    {
+        return r_comics;
+    }
+
+    ComicsPass::ComicsPass(const AZ::RPI::PassDescriptor& descriptor)
+        : FullscreenTrianglePass(descriptor)
+    {
+    }
+
+    void ComicsPass::FrameBeginInternal(FramePrepareParams params)
+    {
+        if (m_shaderResourceGroup)
+        {
+            m_shaderResourceGroup->SetConstant(m_style, AZ::Vector4(r_comicsBlend, r_comicsLevels, r_comicsSaturation, r_comicsHatching));
+            m_shaderResourceGroup->SetConstant(m_ink, AZ::Vector4(r_comicsOutline, r_comicsOutlineWidth, r_comicsEdgeThreshold, 0.0f));
+            m_shaderResourceGroup->SetConstant(m_tint, static_cast<AZ::Color>(r_comicsTint).GetAsVector4());
+        }
+        FullscreenTrianglePass::FrameBeginInternal(params);
+    }
+} // namespace OpenCryCommunity
+'''
+
+FILES['OpenCryCommunity/Code/Source/ComicsPass.h'] = '''
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+#pragma once
+
+#include <Atom/RPI.Public/Pass/FullscreenTrianglePass.h>
+
+namespace OpenCryCommunity
+{
+    //! Draws the comics effect with the values of the r_comics* console variables.
+    class ComicsPass final : public AZ::RPI::FullscreenTrianglePass
+    {
+        AZ_RPI_PASS(ComicsPass);
+
+    public:
+        AZ_RTTI(ComicsPass, "{9A7D3E52-4C1B-4F68-A0B3-6E2D5C8F1A47}", AZ::RPI::FullscreenTrianglePass);
+        AZ_CLASS_ALLOCATOR(ComicsPass, AZ::SystemAllocator);
+
+        static AZ::RPI::Ptr<ComicsPass> Create(const AZ::RPI::PassDescriptor& descriptor);
+        static bool IsWanted();
+
+    private:
+        explicit ComicsPass(const AZ::RPI::PassDescriptor& descriptor);
+        void FrameBeginInternal(FramePrepareParams params) override;
+
+        AZ::RHI::ShaderInputNameIndex m_style = "m_style";
+        AZ::RHI::ShaderInputNameIndex m_ink = "m_ink";
+        AZ::RHI::ShaderInputNameIndex m_tint = "m_tint";
+    };
+} // namespace OpenCryCommunity
+'''
+
+FILES['OpenCryCommunity/Code/Source/Module.cpp'] = '''
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+#include "ComicsFeatureProcessor.h"
+#include "ComicsPass.h"
+
+#include <Atom/RPI.Public/FeatureProcessorFactory.h>
+#include <Atom/RPI.Public/Pass/PassSystemInterface.h>
+#include <AzCore/Component/Component.h>
+#include <AzCore/Module/Module.h>
+#include <AzCore/Serialization/SerializeContext.h>
+
+namespace OpenCryCommunity
+{
+    class SystemComponent : public AZ::Component
+    {
+    public:
+        AZ_COMPONENT(SystemComponent, "{E1D4A9B7-5F02-4C86-8E3A-1B7C9D6F0245}");
+
+        static void Reflect(AZ::ReflectContext* context)
+        {
+            if (auto* serialize = azrtti_cast<AZ::SerializeContext*>(context))
+            {
+                serialize->Class<SystemComponent, AZ::Component>()->Version(0);
+            }
+            ComicsFeatureProcessor::Reflect(context);
+        }
+
+        static void GetRequiredServices(AZ::ComponentDescriptor::DependencyArrayType& required)
+        {
+            required.push_back(AZ_CRC_CE("RPISystem"));
+        }
+
+    private:
+        void Activate() override
+        {
+            // There is no pass system in a process without rendering.
+            if (auto* passes = AZ::RPI::PassSystemInterface::Get())
+            {
+                passes->AddPassCreator(AZ::Name("OpenCryComicsPass"), &ComicsPass::Create);
+                AZ::RPI::FeatureProcessorFactory::Get()->RegisterFeatureProcessor<ComicsFeatureProcessor>();
+                m_registered = true;
+            }
+        }
+
+        void Deactivate() override
+        {
+            if (m_registered)
+            {
+                AZ::RPI::FeatureProcessorFactory::Get()->UnregisterFeatureProcessor<ComicsFeatureProcessor>();
+                m_registered = false;
+            }
+        }
+
+        bool m_registered = false;
+    };
+
+    class Module : public AZ::Module
+    {
+    public:
+        AZ_RTTI(Module, "{3B8E6C10-D7A4-4F95-B2E1-90C5A7D3F468}", AZ::Module);
+        AZ_CLASS_ALLOCATOR(Module, AZ::SystemAllocator);
+
+        Module()
+        {
+            m_descriptors.push_back(SystemComponent::CreateDescriptor());
+        }
+
+        AZ::ComponentTypeList GetRequiredSystemComponents() const override
+        {
+            return { azrtti_typeid<SystemComponent>() };
+        }
+    };
+} // namespace OpenCryCommunity
+
+#if defined(O3DE_GEM_NAME)
+AZ_DECLARE_MODULE_CLASS(AZ_JOIN(Gem_, O3DE_GEM_NAME), OpenCryCommunity::Module)
+#else
+AZ_DECLARE_MODULE_CLASS(Gem_OpenCryCommunity, OpenCryCommunity::Module)
+#endif
+'''
+
+FILES['OpenCryCommunity/Code/opencrycommunity_files.cmake'] = '''
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+
+set(FILES
+    Source/ComicsFeatureProcessor.cpp
+    Source/ComicsFeatureProcessor.h
+    Source/ComicsPass.cpp
+    Source/ComicsPass.h
+    Source/Module.cpp
+)
+'''
+
+FILES['OpenCryCommunity/Editor/Scripts/bootstrap.py'] = '''
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+"""Adds Tools > Other > Editor Themes. The Editor runs this file when it starts. Needs the QtForPython Gem."""
+try:
+    import az_qt_helpers
+    from open_cry_themes import ThemeDialog
+    az_qt_helpers.register_view_pane("Editor Themes", ThemeDialog)
+except ImportError as error:
+    print(f"Editor Themes are off: enable the QtForPython Gem ({error})")
+'''
+
+FILES['OpenCryCommunity/Editor/Scripts/open_cry_themes/__init__.py'] = '''
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+"""Themes for the O3DE Editor.
+
+    import open_cry_themes
+    open_cry_themes.names()
+    open_cry_themes.apply("Darkeum")
+    open_cry_themes.reset()
+
+A theme lasts until the Editor closes. Any other .qss file in styles/ shows up too.
+"""
+from pathlib import Path
+
+from PySide6 import QtWidgets
+
+STYLES = Path(__file__).resolve().parent / "styles"
+_original = None
+
+
+def names():
+    return sorted(path.stem for path in STYLES.glob("*.qss"))
+
+
+def apply(name):
+    """The theme goes after O3DE's own style, so that what it does not mention keeps its look."""
+    global _original
+    if name not in names():
+        raise ValueError(f"No theme '{name}'. There are: {', '.join(names())}")
+    app = QtWidgets.QApplication.instance()
+    if _original is None:
+        _original = app.styleSheet()
+    app.setStyleSheet(_original + "\\n" + (STYLES / f"{name}.qss").read_text(encoding="utf-8"))
+
+
+def reset():
+    global _original
+    if _original is not None:
+        QtWidgets.QApplication.instance().setStyleSheet(_original)
+        _original = None
+
+
+class ThemeDialog(QtWidgets.QDialog):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Editor Themes")
+        layout = QtWidgets.QVBoxLayout(self)
+        choice = QtWidgets.QListWidget()
+        choice.addItem("O3DE")
+        choice.addItems(names())
+        choice.currentRowChanged.connect(lambda row: apply(choice.item(row).text()) if row > 0 else reset())
+        layout.addWidget(choice)
+'''
+
+FILES['OpenCryCommunity/Editor/Scripts/open_cry_themes/styles/Darkeum.qss'] = '''
+/*Copyright (c) DevSec Studio. All rights reserved.
+
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED *AS IS*, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+*/
+
+/*-----QWidget-----*/
+QWidget
+{
+	background-color: #121212;
+	color: #ffffff;
+	border-color: #051a39;
+
+}
+
+
+/*-----QLabel-----*/
+QLabel
+{
+	background-color: transparent;
+	color: #ffffff;
+
+}
+
+
+QLabel::disabled
+{
+	background-color: transparent;
+	color: #656565;
+
+}
+
+
+/*-----QMenuBar-----*/
+QMenuBar
+{
+	background-color: #0a0a0a;
+	color: #ffffff;
+	border-color: #051a39;
+
+}
+
+
+QMenuBar::disabled
+{
+	background-color: #404040;
+	color: #656565;
+	border-color: #051a39;
+
+}
+
+
+QMenuBar::item
+{
+    background-color: transparent;
+
+}
+
+
+QMenuBar::item:selected
+{
+    background-color: #607cff;
+    border: 1px solid #41cd52;
+
+}
+
+
+QMenuBar::item:pressed
+{
+    background-color: #4969ff;
+    border: 1px solid #000;
+    margin-bottom: -1px;
+    padding-bottom: 1px;
+
+}
+
+
+/*-----QMenu-----*/
+QMenu
+{
+    background-color: #121212;
+    border: 1px solid;
+    color: #ffffff;
+
+}
+
+
+QMenu::separator
+{
+    height: 1px;
+    background-color: #6d8eff;
+    color: #ffffff;
+    padding-left: 4px;
+    margin-left: 10px;
+    margin-right: 5px;
+
+}
+
+
+QMenu::item
+{
+    min-width : 150px;
+    padding: 3px 20px 3px 20px;
+
+}
+
+
+QMenu::item:selected
+{
+    background-color: #4969ff;
+    color: #ffffff;
+
+}
+
+
+QMenu::item:disabled
+{
+    color: #262626;
+}
+
+
+/*-----QToolTip-----*/
+QToolTip
+{
+	border : 1px solid #000000;
+	background-color: #26264f;
+	color: #ffffff;
+	border-color: #051a39;
+
+}
+
+
+/*-----QPushButton-----*/
+QPushButton
+{
+	background-color: #607cff;
+	color: #ffffff;
+	border-style: solid;
+	border-width: 1px;
+	border-radius: 3px;
+	border-color: #051a39;
+	padding: 5px;
+
+}
+
+
+QPushButton::disabled
+{
+	background-color: #404040;
+	color: #656565;
+	border-color: #051a39;
+
+}
+
+
+QPushButton::hover
+{
+	background-color: #8399ff;
+	color: #ffffff;
+	border-style: solid;
+	border-width: 1px;
+	border-radius: 3px;
+	border-color: #051a39;
+	padding: 5px;
+
+}
+
+
+QPushButton::pressed
+{
+	background-color: #4969ff;
+	color: #ffffff;
+	border-style: solid;
+	border-width: 1px;
+	border-radius: 3px;
+	border-color: #051a39;
+	padding: 5px;
+
+}
+
+
+/*-----QToolButton-----*/
+QToolButton
+{
+	background-color: #607cff;
+	color: #ffffff;
+	border-width: 1px;
+	border-radius: 3px;
+	border-color: #051a39;
+	padding: 3px;
+
+}
+
+
+QToolButton::disabled
+{
+	background-color: #404040;
+	color: #656565;
+	border-color: #051a39;
+
+}
+
+
+QToolButton::hover
+{
+	background-color: #8399ff;
+	color: #ffffff;
+	border-width: 1px;
+	border-radius: 3px;
+	border-color: #051a39;
+	padding: 3px;
+
+}
+
+
+QToolButton::pressed
+{
+	background-color: #4969ff;
+	color: #ffffff;
+	border-width: 1px;
+	border-radius: 3px;
+	border-color: #051a39;
+	padding: 3px;
+
+}
+
+
+/*-----QComboBox-----*/
+QComboBox
+{
+    background-color: #607cff;
+    border: 1px solid;
+    border-radius: 3px;
+    padding-left: 6px;
+    color: #ffffff;
+    height: 20px;
+
+}
+
+
+QComboBox::disabled
+{
+	background-color: #404040;
+	color: #656565;
+	border-color: #051a39;
+
+}
+
+
+QComboBox:hover
+{
+    background-color: #8399ff;
+
+}
+
+
+QComboBox:on
+{
+    background-color: #4969ff;
+
+}
+
+
+QComboBox QAbstractItemView
+{
+    background-color: #383838;
+    color: #ffffff;
+    border: 1px solid black;
+    selection-background-color: #4969ff;
+    selection-color: #ffffff;
+    outline: 0;
+
+}
+
+
+QComboBox::drop-down
+{
+    subcontrol-origin: padding;
+    subcontrol-position: top right;
+    width: 15px;
+    border-left-width: 0px;
+    border-left-color: darkgray;
+    border-left-style: solid; 
+    border-top-right-radius: 3px; 
+    border-bottom-right-radius: 3px;
+
+}
+
+
+QComboBox::down-arrow
+{
+    image: url(://arrow-down.png);
+    width: 8px;
+    height: 8px;
+}
+
+
+/*-----QSpinBox & QDoubleSpinBox & QDateTimeEdit-----*/
+QSpinBox, 
+QDoubleSpinBox,
+QDateTimeEdit
+{
+	background-color: #525251;
+	color: #ffffff;
+	border: 1px solid #051a39;
+	border-radius: 3px;
+	padding : 2px;
+
+}
+
+
+QSpinBox::disabled, 
+QDoubleSpinBox::disabled,
+QDateTimeEdit::disabled
+{
+	background-color: #404040;
+	color: #656565;
+	border-color: #051a39;
+
+}
+
+
+QSpinBox:hover, 
+QDoubleSpinBox::hover,
+QDateTimeEdit::hover
+{
+    background-color: #626262;
+    border: 1px solid #607cff;
+    color:  #fff;
+    padding: 2px
+
+}
+
+
+QSpinBox::up-button, QSpinBox::down-button,
+QDoubleSpinBox::up-button, QDoubleSpinBox::down-button,
+QDateTimeEdit::up-button, QDateTimeEdit::down-button
+{
+    background-color: #607cff;
+	border-radius: 2px;
+
+}
+
+
+QSpinBox::disabled, 
+QDoubleSpinBox::disabled,
+QDateTimeEdit::disabled
+{
+	background-color: #404040;
+	color: #656565;
+	border-color: #051a39;
+
+}
+
+
+QSpinBox::up-button:hover, QSpinBox::down-button:hover,
+QDoubleSpinBox::up-button:hover, QDoubleSpinBox::down-button:hover,
+QDateTimeEdit::up-button:hover, QDateTimeEdit::down-button:hover
+{
+    background-color: #8399ff;
+    border: 1px solid #8399ff;
+
+}
+
+
+QSpinBox::up-button:disabled, QSpinBox::down-button:disabled,
+QDoubleSpinBox::up-button:disabled, QDoubleSpinBox::down-button:disabled,
+QDateTimeEdit::up-button:disabled, QDateTimeEdit::down-button:disabled
+{
+	background-color: #404040;
+	color: #656565;
+	border-color: #051a39;
+
+}
+
+
+QSpinBox::up-button:pressed, QSpinBox::down-button:pressed,
+QDoubleSpinBox::up-button:pressed, QDoubleSpinBox::down-button::pressed,
+QDateTimeEdit::up-button:pressed, QDateTimeEdit::down-button::pressed
+{
+    background-color: #4969ff;
+    border: 1px solid #4969ff;
+
+}
+
+
+QSpinBox::down-arrow,
+QDoubleSpinBox::down-arrow,
+QDateTimeEdit::down-arrow
+{
+    image: url(://arrow-down.png);
+    width: 7px;
+
+}
+
+
+QSpinBox::up-arrow,
+QDoubleSpinBox::up-arrow,
+QDateTimeEdit::up-arrow
+{
+    image: url(://arrow-up.png);
+    width: 7px;
+
+}
+
+
+/*-----QLineEdit-----*/
+QLineEdit
+{
+	background-color: #525251;
+	color: #ffffff;
+	border-width: 1px;
+	border-radius: 3px;
+	border-color: #051a39;
+	padding: 2px;
+
+}
+
+
+QLineEdit::disabled
+{
+	background-color: #404040;
+	color: #656565;
+	border-width: 1px;
+	border-radius: 3px;
+	border-color: #051a39;
+	padding: 2px;
+
+}
+
+
+/*-----QTextEdit-----*/
+QTextEdit
+{
+	background-color: #ffffff;
+	color: #010201;
+	border-color: #051a39;
+
+}
+
+
+QTextEdit::disabled
+{
+	background-color: #404040;
+	color: #656565;
+	border-color: #051a39;
+
+}
+
+
+/*-----QGroupBox-----*/
+QGroupBox 
+{
+    border: 1px solid;
+    border-color: #607cff;
+    margin-top: 22px;
+
+}
+
+
+QGroupBox::title  
+{
+    background-color: #607cff;
+    color: #ffffff;
+    subcontrol-origin: margin;
+    subcontrol-position: top left;
+    padding: 5px;
+	border-top-left-radius: 3px;
+	border-top-right-radius: 3px;
+
+}
+
+
+QGroupBox::title::disabled
+{
+	background-color: #404040;
+	color: #656565;
+    subcontrol-origin: margin;
+    subcontrol-position: top left;
+    padding: 5px;
+	border-top-left-radius: 3px;
+	border-top-right-radius: 3px;
+
+}
+
+
+/*-----QCheckBox-----*/
+QCheckBox::indicator
+{
+    color: #b1b1b1;
+    background-color: #323232;
+    border: 1px solid #b1b1b1;
+    width: 12px;
+    height: 12px;
+
+}
+
+
+QCheckBox::indicator:checked
+{
+    image:url(://checkbox.png);
+    border: 1px solid #607cff;
+
+}
+
+
+QCheckBox::indicator:unchecked:hover
+{
+    border: 1px solid #607cff;
+
+}
+
+
+QCheckBox::disabled
+{
+	color: #656565;
+
+}
+
+
+QCheckBox::indicator:disabled
+{
+	background-color: #656565;
+	color: #656565;
+    border: 1px solid #656565;
+
+}
+
+
+/*-----QRadioButton-----*/
+QRadioButton::indicator::unchecked
+{ 
+	border: 2px inset gray; 
+	border-radius: 5px; 
+	background-color:  #fff;
+	width: 9px; 
+	height: 9px; 
+
+}
+
+
+QRadioButton::indicator::unchecked:hover
+{ 
+	border: 2px solid #607cff; 
+	border-radius: 5px; 
+	background-color:  #fff;
+	width: 9px; 
+	height: 9px; 
+
+}
+
+
+QRadioButton::indicator::checked
+{ 
+	border: 2px inset darkgray; 
+	border-radius: 5px; 
+	background-color: #4969ff; 
+	width: 9px; 
+	height: 9px; 
+
+}
+
+
+QRadioButton::disabled
+{
+	color: #656565;
+
+}
+
+
+QRadioButton::indicator:disabled
+{
+	background-color: #656565;
+	color: #656565;
+    border: 2px solid #656565;
+
+}
+
+
+/*-----QTableView & QTableWidget-----*/
+QTableView
+{
+    background-color: #242526;
+    border: 1px solid #32414B;
+    color: #f0f0f0;
+    gridline-color: #8faaff;
+    outline : 0;
+
+}
+
+
+QTableView::disabled
+{
+    background-color: #242526;
+    border: 1px solid #32414B;
+    color: #656565;
+    gridline-color: #656565;
+    outline : 0;
+
+}
+
+
+QTableView::item:hover 
+{
+    background-color: #26264f;
+    color: #f0f0f0;
+
+}
+
+
+QTableView::item:selected 
+{
+    background-color: #1a1b1c;
+    border: 2px solid #4969ff;
+    color: #F0F0F0;
+
+}
+
+
+QTableView::item:selected:disabled
+{
+    background-color: #1a1b1c;
+    border: 2px solid #525251;
+    color: #656565;
+
+}
+
+
+QTableCornerButton::section
+{
+    background-color: #505050;
+    color: #fff;
+
+}
+
+
+QHeaderView::section
+{
+    background-color: #525251;
+    color: #fff;
+    text-align: left;
+	padding: 4px;
+	
+}
+
+
+QHeaderView::section:disabled
+{
+    background-color: #525251;
+    color: #656565;
+
+}
+
+
+QHeaderView::section:checked
+{
+    color: #fff;
+    background-color: #4969ff;
+
+}
+
+
+QHeaderView::section:checked:disabled
+{
+    color: #656565;
+    background-color: #525251;
+
+}
+
+
+QHeaderView::section::vertical::first,
+QHeaderView::section::vertical::only-one
+{
+    border-top: 1px solid #353635;
+
+}
+
+
+QHeaderView::section::vertical
+{
+    border-top: 1px solid #353635;
+
+}
+
+
+QHeaderView::section::horizontal::first,
+QHeaderView::section::horizontal::only-one
+{
+    border-left: 1px solid #353635;
+
+}
+
+
+QHeaderView::section::horizontal
+{
+    border-left: 1px solid #353635;
+
+}
+
+
+/*-----QTabWidget-----*/
+QTabBar::tab
+{
+	background-color: #262626;
+	color: #ffffff;
+	border-style: solid;
+	border-width: 1px;
+	border-top-left-radius: 3px;
+	border-top-right-radius: 3px;
+	border-color: #051a39;
+	padding: 5px;
+
+}
+
+
+QTabBar::tab:disabled
+{
+	background-color: #656565;
+	color: #656565;
+
+}
+
+
+QTabWidget::pane 
+{
+	background-color: #262626;
+	color: #ffffff;
+    border: 1px solid;
+    border-color: #607cff;
+
+}
+
+
+QTabBar::tab:selected
+{
+    background-color: #607cff;
+	color: #ffffff;
+	border-style: solid;
+	border-width: 1px;
+	border-top-left-radius: 3px;
+	border-top-right-radius: 3px;
+	border-color: #051a39;
+	padding: 5px;
+
+}
+
+
+QTabBar::tab:selected:disabled
+{
+	background-color: #404040;
+	color: #656565;
+
+}
+
+
+QTabBar::tab:!selected 
+{
+    background-color: #262626;
+
+}
+
+
+QTabBar::tab:!selected:hover 
+{
+    background-color: #8399ff;
+
+}
+
+
+QTabBar::tab:top:!selected 
+{
+    margin-top: 3px;
+
+}
+
+
+QTabBar::tab:bottom:!selected 
+{
+    margin-bottom: 3px;
+
+}
+
+
+QTabBar::tab:top, QTabBar::tab:bottom 
+{
+    min-width: 8ex;
+    margin-right: -1px;
+    padding: 5px 10px 5px 10px;
+
+}
+
+
+QTabBar::tab:top:selected 
+{
+    border-bottom-color: none;
+
+}
+
+
+QTabBar::tab:bottom:selected 
+{
+    border-top-color: none;
+
+}
+
+
+QTabBar::tab:top:last, QTabBar::tab:bottom:last,
+QTabBar::tab:top:only-one, QTabBar::tab:bottom:only-one 
+{
+    margin-right: 0;
+
+}
+
+
+QTabBar::tab:left:!selected 
+{
+    margin-right: 3px;
+
+}
+
+
+QTabBar::tab:right:!selected
+{
+    margin-left: 3px;
+
+}
+
+
+QTabBar::tab:left, QTabBar::tab:right 
+{
+    min-height: 8ex;
+    margin-bottom: -1px;
+    padding: 10px 5px 10px 5px;
+
+}
+
+
+QTabBar::tab:left:selected 
+{
+    border-left-color: none;
+
+}
+
+
+QTabBar::tab:right:selected 
+{
+    border-right-color: none;
+
+}
+
+
+QTabBar::tab:left:last, QTabBar::tab:right:last,
+QTabBar::tab:left:only-one, QTabBar::tab:right:only-one 
+{
+    margin-bottom: 0;
+
+}
+
+
+/*-----QSlider-----*/
+QSlider::groove:horizontal 
+{
+	background-color: transparent;
+	height: 5px;
+
+}
+
+
+QSlider::sub-page:horizontal 
+{
+	background-color: #607cff;
+
+}
+
+
+QSlider::add-page:horizontal 
+{
+	background-color: #666765;
+
+}
+
+
+QSlider::handle:horizontal 
+{
+	background-color: #607cff;
+	width: 14px;
+	margin-top: -6px;
+	margin-bottom: -6px;
+	border-radius: 3px;
+
+}
+
+
+QSlider::handle:horizontal:hover 
+{
+	background-color: #607cff;
+	border-radius: 3px;
+
+}
+
+
+QSlider::sub-page:horizontal:disabled 
+{
+	background-color: #bbb;
+	border-color: #999;
+
+}
+
+
+QSlider::add-page:horizontal:disabled 
+{
+	background-color: #eee;
+	border-color: #999;
+
+}
+
+
+QSlider::handle:horizontal:disabled 
+{
+	background-color: #eee;
+	border: 1px solid #aaa;
+	border-radius: 3px;
+
+}
+
+
+QSlider::groove:vertical 
+{
+	background-color: transparent;
+	width: 5px;
+
+}
+
+
+QSlider::sub-page:vertical 
+{
+	background-color: #607cff;
+
+}
+
+
+QSlider::add-page:vertical 
+{
+	background-color: #666765;
+
+}
+
+
+QSlider::handle:vertical 
+{
+	background-color: #607cff;
+	height: 14px;
+	margin-left: -6px;
+	margin-right: -6px;
+	border-radius: 3px;
+
+}
+
+
+QSlider::handle:vertical:hover 
+{
+	background-color: #607cff;
+	border-radius: 3px;
+
+}
+
+
+QSlider::sub-page:vertical:disabled 
+{
+	background-color: #bbb;
+	border-color: #999;
+
+}
+
+
+QSlider::add-page:vertical:disabled 
+{
+	background-color: #eee;
+	border-color: #999;
+
+}
+
+
+QSlider::handle:vertical:disabled 
+{
+	background-color: #eee;
+	border: 1px solid #aaa;
+	border-radius: 3px;
+
+}
+
+
+/*-----QDial-----*/
+QDial
+{
+	background-color: #607cff;
+
+}
+
+
+QDial::disabled
+{
+	background-color: #404040;
+
+}
+
+
+/*-----QScrollBar-----*/
+QScrollBar:horizontal
+{
+    border: 1px solid #222222;
+    background-color: #3d3d3d;
+    height: 13px;
+    margin: 0px 16px 0 16px;
+
+}
+
+
+QScrollBar::handle:horizontal
+{
+    background: #607cff;
+    min-height: 20px;
+
+}
+
+
+QScrollBar::add-line:horizontal
+{
+    border: 1px solid #1b1b19;
+    background-color: #607cff;
+    width: 14px;
+    subcontrol-position: right;
+    subcontrol-origin: margin;
+
+}
+
+
+QScrollBar::sub-line:horizontal
+{
+    border: 1px solid #1b1b19;
+    background-color: #607cff;
+    width: 14px;
+    subcontrol-position: left;
+    subcontrol-origin: margin;
+
+}
+
+
+QScrollBar::right-arrow:horizontal
+{
+    image: url(://arrow-right.png);
+    width: 6px;
+    height: 6px;
+
+}
+
+
+QScrollBar::left-arrow:horizontal
+{
+    image: url(://arrow-left.png);
+    width: 6px;
+    height: 6px;
+
+}
+
+
+QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal
+{
+    background: none;
+
+}
+
+
+QScrollBar:vertical
+{
+    background-color: #3d3d3d;
+    width: 13px;
+    margin: 16px 0 16px 0;
+    border: 1px solid #222222;
+
+}
+
+
+QScrollBar::handle:vertical
+{
+    background-color: #607cff;
+    min-height: 20px;
+
+}
+
+
+QScrollBar::add-line:vertical
+{
+    border: 1px solid #1b1b19;
+    background-color: #607cff;
+    height: 14px;
+    subcontrol-position: bottom;
+    subcontrol-origin: margin;
+
+}
+
+
+QScrollBar::sub-line:vertical
+{
+    border: 1px solid #1b1b19;
+    background-color: #607cff;
+    height: 14px;
+    subcontrol-position: top;
+    subcontrol-origin: margin;
+
+}
+
+
+QScrollBar::up-arrow:vertical
+{
+    image: url(://arrow-up.png);
+    width: 6px;
+    height: 6px;
+
+}
+
+
+QScrollBar::down-arrow:vertical
+{
+    image: url(://arrow-down.png);
+    width: 6px;
+    height: 6px;
+
+}
+
+
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical
+{
+    background: none;
+
+}
+
+
+/*-----QProgressBar-----*/
+QProgressBar
+{
+	background-color: #383838;
+	color: #ffffff;
+	border: 1px solid #607cff;
+	border-radius: 3px;
+	text-align: center;
+
+}
+
+
+QProgressBar::chunk {
+	background-color: #607cff;
+	color: #fff;
+
+}
+
+
+QProgressBar::chunk:disabled {
+	background-color: #656565;
+	border: 1px solid #aaa;
+	color: #656565;
+}
+
+
+/*-----QStatusBar-----*/
+QStatusBar
+{
+	background-color: #0a0a0a;
+	color: #ffffff;
+	border-color: #051a39;
+
+}
+
+
+'''
+
+FILES['OpenCryCommunity/Editor/Scripts/open_cry_themes/styles/ManjaroMix.qss'] = '''
+/*
+ManjaroMix Style Sheet for QT Applications
+Author: Jaime A. Quiroga P.
+Company: GTRONICK
+Last updated: 25/02/2020, 15:42.
+Available at: https://github.com/GTRONICK/QSS/blob/master/ManjaroMix.qss
+*/
+QMainWindow {
+	background-color:#151a1e;
+}
+QCalendar {
+	background-color: #151a1e;
+}
+QTextEdit {
+	border-width: 1px;
+	border-style: solid;
+	border-color: #4fa08b;
+	background-color: #222b2e;
+	color: #d3dae3;
+}
+QPlainTextEdit {
+	border-width: 1px;
+	border-style: solid;
+	border-color: #4fa08b;
+	background-color: #222b2e;
+	color: #d3dae3;
+}
+QToolButton {
+	border-style: solid;
+	border-top-color: qlineargradient(spread:pad, x1:0.5, y1:1, x2:0.5, y2:0, stop:0 rgb(215, 215, 215), stop:1 rgb(222, 222, 222));
+	border-right-color: qlineargradient(spread:pad, x1:0, y1:0.5, x2:1, y2:0.5, stop:0 rgb(217, 217, 217), stop:1 rgb(227, 227, 227));
+	border-left-color: qlineargradient(spread:pad, x1:0, y1:0.5, x2:1, y2:0.5, stop:0 rgb(227, 227, 227), stop:1 rgb(217, 217, 217));
+	border-bottom-color: qlineargradient(spread:pad, x1:0.5, y1:1, x2:0.5, y2:0, stop:0 rgb(215, 215, 215), stop:1 rgb(222, 222, 222));
+	border-width: 1px;
+	border-radius: 5px;
+	color: #d3dae3;
+	padding: 2px;
+	background-color: rgb(255,255,255);
+}
+QToolButton:hover{
+	border-style: solid;
+	border-top-color: qlineargradient(spread:pad, x1:0.5, y1:1, x2:0.5, y2:0, stop:0 rgb(195, 195, 195), stop:1 rgb(222, 222, 222));
+	border-right-color: qlineargradient(spread:pad, x1:0, y1:0.5, x2:1, y2:0.5, stop:0 rgb(197, 197, 197), stop:1 rgb(227, 227, 227));
+	border-left-color: qlineargradient(spread:pad, x1:0, y1:0.5, x2:1, y2:0.5, stop:0 rgb(227, 227, 227), stop:1 rgb(197, 197, 197));
+	border-bottom-color: qlineargradient(spread:pad, x1:0.5, y1:1, x2:0.5, y2:0, stop:0 rgb(195, 195, 195), stop:1 rgb(222, 222, 222));
+	border-width: 1px;
+	border-radius: 5px;
+	color: rgb(0,0,0);
+	padding: 2px;
+	background-color: rgb(255,255,255);
+}
+QToolButton:pressed{
+	border-style: solid;
+	border-top-color: qlineargradient(spread:pad, x1:0.5, y1:1, x2:0.5, y2:0, stop:0 rgb(215, 215, 215), stop:1 rgb(222, 222, 222));
+	border-right-color: qlineargradient(spread:pad, x1:0, y1:0.5, x2:1, y2:0.5, stop:0 rgb(217, 217, 217), stop:1 rgb(227, 227, 227));
+	border-left-color: qlineargradient(spread:pad, x1:0, y1:0.5, x2:1, y2:0.5, stop:0 rgb(227, 227, 227), stop:1 rgb(217, 217, 217));
+	border-bottom-color: qlineargradient(spread:pad, x1:0.5, y1:1, x2:0.5, y2:0, stop:0 rgb(215, 215, 215), stop:1 rgb(222, 222, 222));
+	border-width: 1px;
+	border-radius: 5px;
+	color: rgb(0,0,0);
+	padding: 2px;
+	background-color: rgb(142,142,142);
+}
+QPushButton{
+	border-style: solid;
+	border-color: #050a0e;
+	border-width: 1px;
+	border-radius: 5px;
+	color: #d3dae3;
+	padding: 2px;
+	background-color: #151a1e;
+}
+QPushButton::default{
+	border-style: solid;
+	border-color: #050a0e;
+	border-width: 1px;
+	border-radius: 5px;
+	color: #FFFFFF;
+	padding: 2px;
+	background-color: #151a1e;;
+}
+QPushButton:hover{
+	border-style: solid;
+	border-color: #050a0e;
+	border-width: 1px;
+	border-radius: 5px;
+	color: #d3dae3;
+	padding: 2px;
+	background-color: #1c1f1f;
+}
+QPushButton:pressed{
+	border-style: solid;
+	border-color: #050a0e;
+	border-width: 1px;
+	border-radius: 5px;
+	color: #d3dae3;
+	padding: 2px;
+	background-color: #2c2f2f;
+}
+QPushButton:disabled{
+	border-style: solid;
+	border-top-color: qlineargradient(spread:pad, x1:0.5, y1:1, x2:0.5, y2:0, stop:0 rgb(215, 215, 215), stop:1 rgb(222, 222, 222));
+	border-right-color: qlineargradient(spread:pad, x1:0, y1:0.5, x2:1, y2:0.5, stop:0 rgb(217, 217, 217), stop:1 rgb(227, 227, 227));
+	border-left-color: qlineargradient(spread:pad, x1:0, y1:0.5, x2:1, y2:0.5, stop:0 rgb(227, 227, 227), stop:1 rgb(217, 217, 217));
+	border-bottom-color: qlineargradient(spread:pad, x1:0.5, y1:1, x2:0.5, y2:0, stop:0 rgb(215, 215, 215), stop:1 rgb(222, 222, 222));
+	border-width: 1px;
+	border-radius: 5px;
+	color: #808086;
+	padding: 2px;
+	background-color: rgb(142,142,142);
+}
+QLineEdit {
+	border-width: 1px;
+	border-style: solid;
+	border-color: #4fa08b;
+	background-color: #222b2e;
+	color: #d3dae3;
+}
+QLabel {
+	color: #d3dae3;
+}
+QLCDNumber {
+	color: #4d9b87;
+}
+QProgressBar {
+	text-align: center;
+	color: #d3dae3;
+	border-radius: 10px;
+	border-color: transparent;
+	border-style: solid;
+	background-color: #52595d;
+}
+QProgressBar::chunk {
+	background-color: #214037	;
+	border-radius: 10px;
+}
+QMenuBar {
+	background-color: #151a1e;
+}
+QMenuBar::item {
+	color: #d3dae3;
+  	spacing: 3px;
+  	padding: 1px 4px;
+	background-color: #151a1e;
+}
+
+QMenuBar::item:selected {
+  	background-color: #252a2e;
+	color: #FFFFFF;
+}
+QMenu {
+	background-color: #151a1e;
+}
+QMenu::item:selected {
+	background-color: #252a2e;
+	color: #FFFFFF;
+}
+QMenu::item {
+	color: #d3dae3;
+	background-color: #151a1e;
+}
+QTabWidget {
+	color:rgb(0,0,0);
+	background-color:#000000;
+}
+QTabWidget::pane {
+		border-color: #050a0e;
+		background-color: #1e282c;
+		border-style: solid;
+		border-width: 1px;
+    	border-bottom-left-radius: 4px;
+		border-bottom-right-radius: 4px;
+}
+QTabBar::tab:first {
+	border-style: solid;
+	border-left-width:1px;
+	border-right-width:0px;
+	border-top-width:1px;
+	border-bottom-width:0px;
+	border-top-color: #050a0e;
+	border-left-color: #050a0e;
+	border-bottom-color: #050a0e;
+	border-top-left-radius: 4px;
+	color: #d3dae3;
+	padding: 3px;
+	margin-left:0px;
+	background-color: #151a1e;
+}
+QTabBar::tab:last {
+	border-style: solid;
+	border-top-width:1px;
+	border-left-width:1px;
+	border-right-width:1px;
+	border-bottom-width:0px;
+	border-color: #050a0e;
+	border-top-right-radius: 4px;
+	color: #d3dae3;
+	padding: 3px;
+	margin-left:0px;
+	background-color: #151a1e;
+}
+QTabBar::tab {
+	border-style: solid;
+	border-top-width:1px;
+	border-bottom-width:0px;
+	border-left-width:1px;
+	border-top-color: #050a0e;
+	border-left-color: #050a0e;
+	border-bottom-color: #050a0e;
+	color: #d3dae3;
+	padding: 3px;
+	margin-left:0px;
+	background-color: #151a1e;
+}
+QTabBar::tab:selected, QTabBar::tab:last:selected, QTabBar::tab:hover {
+  	border-style: solid;
+  	border-left-width:1px;
+	border-bottom-width:0px;
+	border-right-color: transparent;
+	border-top-color: #050a0e;
+	border-left-color: #050a0e;
+	border-bottom-color: #050a0e;
+	color: #FFFFFF;
+	padding: 3px;
+	margin-left:0px;
+	background-color: #1e282c;
+}
+
+QTabBar::tab:selected, QTabBar::tab:first:selected, QTabBar::tab:hover {
+  	border-style: solid;
+  	border-left-width:1px;
+  	border-bottom-width:0px;
+  	border-top-width:1px;
+	border-right-color: transparent;
+	border-top-color: #050a0e;
+	border-left-color: #050a0e;
+	border-bottom-color: #050a0e;
+	color: #FFFFFF;
+	padding: 3px;
+	margin-left:0px;
+	background-color: #1e282c;
+}
+
+QCheckBox {
+	color: #d3dae3;
+	padding: 2px;
+}
+QCheckBox:disabled {
+	color: #808086;
+	padding: 2px;
+}
+
+QCheckBox:hover {
+	border-radius:4px;
+	border-style:solid;
+	padding-left: 1px;
+	padding-right: 1px;
+	padding-bottom: 1px;
+	padding-top: 1px;
+	border-width:1px;
+	border-color: transparent;
+}
+QCheckBox::indicator:checked {
+
+	height: 10px;
+	width: 10px;
+	border-style:solid;
+	border-width: 1px;
+	border-color: #4fa08b;
+	color: #000000;
+	background-color: qradialgradient(cx:0.4, cy:0.4, radius: 1.5,fx:0, fy:0, stop:0 #1e282c, stop:0.3 #1e282c, stop:0.4 #4fa08b, stop:0.5 #1e282c, stop:1 #1e282c);
+}
+QCheckBox::indicator:unchecked {
+
+	height: 10px;
+	width: 10px;
+	border-style:solid;
+	border-width: 1px;
+	border-color: #4fa08b;
+	color: #000000;
+}
+QRadioButton {
+	color: #d3dae3;
+	padding: 1px;
+}
+QRadioButton::indicator:checked {
+	height: 10px;
+	width: 10px;
+	border-style:solid;
+	border-radius:5px;
+	border-width: 1px;
+	border-color: #4fa08b;
+	color: #a9b7c6;
+	background-color: qradialgradient(cx:0.5, cy:0.5, radius:0.4,fx:0.5, fy:0.5, stop:0 #4fa08b, stop:1 #1e282c);
+}
+QRadioButton::indicator:!checked {
+	height: 10px;
+	width: 10px;
+	border-style:solid;
+	border-radius:5px;
+	border-width: 1px;
+	border-color: #4fa08b;
+	color: #a9b7c6;
+	background-color: transparent;
+}
+QStatusBar {
+	color:#027f7f;
+}
+QSpinBox {
+	color: #d3dae3;
+	background-color: #222b2e;
+	border-width: 1px;
+	border-style: solid;
+	border-color: #4fa08b;
+}
+QDoubleSpinBox {
+	color: #d3dae3;
+	background-color: #222b2e;
+	border-width: 1px;
+	border-style: solid;
+	border-color: #4fa08b;
+}
+QTimeEdit {
+	color: #d3dae3;
+	background-color: #222b2e;
+	border-width: 1px;
+	border-style: solid;
+	border-color: #4fa08b;
+}
+QDateTimeEdit {
+	color: #d3dae3;
+	background-color: #222b2e;
+	border-width: 1px;
+	border-style: solid;
+	border-color: #4fa08b;
+}
+QDateEdit {
+	color: #d3dae3;
+	background-color: #222b2e;
+	border-width: 1px;
+	border-style: solid;
+	border-color: #4fa08b;
+}
+QFontComboBox {
+	color: #d3dae3;
+	background-color: #222b2e;
+	border-width: 1px;
+	border-style: solid;
+	border-color: #4fa08b;
+}
+QComboBox {
+	color: #d3dae3;
+	background-color: #222b2e;
+	border-width: 1px;
+	border-style: solid;
+	border-color: #4fa08b;
+}
+
+QDial {
+	background: #16a085;
+}
+
+QToolBox {
+	color: #a9b7c6;
+	background-color: #222b2e;
+}
+QToolBox::tab {
+	color: #a9b7c6;
+	background-color:#222b2e;
+}
+QToolBox::tab:selected {
+	color: #FFFFFF;
+	background-color:#222b2e;
+}
+QScrollArea {
+	color: #FFFFFF;
+	background-color:#222b2e;
+}
+QSlider::groove:horizontal {
+	height: 5px;
+	background-color: #52595d;
+}
+QSlider::groove:vertical {
+	width: 5px;
+	background-color: #52595d;
+}
+QSlider::handle:horizontal {
+	background: #1a2224;
+	border-style: solid;
+	border-width: 1px;
+	border-color: rgb(207,207,207);
+	width: 12px;
+	margin: -5px 0;
+	border-radius: 7px;
+}
+QSlider::handle:vertical {
+	background: #1a2224;
+	border-style: solid;
+	border-width: 1px;
+	border-color: rgb(207,207,207);
+	height: 12px;
+	margin: 0 -5px;
+	border-radius: 7px;
+}
+QSlider::add-page:horizontal {
+    background: #52595d;
+}
+QSlider::add-page:vertical {
+    background: #52595d;
+}
+QSlider::sub-page:horizontal {
+    background-color: #15433a;
+}
+QSlider::sub-page:vertical {
+    background-color: #15433a;
+}
+QScrollBar:horizontal {
+	max-height: 10px;
+	border: 1px transparent grey;
+	margin: 0px 20px 0px 20px;
+	background: transparent;
+}
+QScrollBar:vertical {
+	max-width: 10px;
+	border: 1px transparent grey;
+	margin: 20px 0px 20px 0px;
+	background: transparent;
+}
+QScrollBar::handle:horizontal {
+	background: #52595d;
+	border-style: transparent;
+	border-radius: 4px;
+	min-width: 25px;
+}
+QScrollBar::handle:horizontal:hover {
+	background: #58a492;
+	border-style: transparent;
+	border-radius: 4px;
+	min-width: 25px;
+}
+QScrollBar::handle:vertical {
+	background: #52595d;
+	border-style: transparent;
+	border-radius: 4px;
+	min-height: 25px;
+}
+QScrollBar::handle:vertical:hover {
+	background: #58a492;
+	border-style: transparent;
+	border-radius: 4px;
+	min-height: 25px;
+}
+QScrollBar::add-line:horizontal {
+   border: 2px transparent grey;
+   border-top-right-radius: 4px;
+   border-bottom-right-radius: 4px;
+   background: #15433a;
+   width: 20px;
+   subcontrol-position: right;
+   subcontrol-origin: margin;
+}
+QScrollBar::add-line:horizontal:pressed {
+   border: 2px transparent grey;
+   border-top-right-radius: 4px;
+   border-bottom-right-radius: 4px;
+   background: rgb(181,181,181);
+   width: 20px;
+   subcontrol-position: right;
+   subcontrol-origin: margin;
+}
+QScrollBar::add-line:vertical {
+   border: 2px transparent grey;
+   border-bottom-left-radius: 4px;
+   border-bottom-right-radius: 4px;
+   background: #15433a;
+   height: 20px;
+   subcontrol-position: bottom;
+   subcontrol-origin: margin;
+}
+QScrollBar::add-line:vertical:pressed {
+   border: 2px transparent grey;
+   border-bottom-left-radius: 4px;
+   border-bottom-right-radius: 4px;
+   background: rgb(181,181,181);
+   height: 20px;
+   subcontrol-position: bottom;
+   subcontrol-origin: margin;
+}
+QScrollBar::sub-line:horizontal {
+   border: 2px transparent grey;
+   border-top-left-radius: 4px;
+   border-bottom-left-radius: 4px;
+   background: #15433a;
+   width: 20px;
+   subcontrol-position: left;
+   subcontrol-origin: margin;
+}
+QScrollBar::sub-line:horizontal:pressed {
+   border: 2px transparent grey;
+   border-top-left-radius: 4px;
+   border-bottom-left-radius: 4px;
+   background: rgb(181,181,181);
+   width: 20px;
+   subcontrol-position: left;
+   subcontrol-origin: margin;
+}
+QScrollBar::sub-line:vertical {
+   border: 2px transparent grey;
+   border-top-left-radius: 4px;
+   border-top-right-radius: 4px;
+   background: #15433a;
+   height: 20px;
+   subcontrol-position: top;
+   subcontrol-origin: margin;
+}
+QScrollBar::sub-line:vertical:pressed {
+   border: 2px transparent grey;
+   border-top-left-radius: 4px;
+   border-top-right-radius: 4px;
+   background: rgb(181,181,181);
+   height: 20px;
+   subcontrol-position: top;
+   subcontrol-origin: margin;
+}
+
+QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {
+   background: none;
+}
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
+   background: none;
+}
+'''
+
+FILES['OpenCryCommunity/Editor/Scripts/open_cry_themes/styles/Medize.qss'] = '''
+/*Copyright (c) DevSec Studio. All rights reserved.
+
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED *AS IS*, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+*/
+
+QWidget{
+	background-color: #e6e7eb;
+}
+
+/*-----QLabel-----*/
+QLabel
+{
+	background-color: transparent;
+	color: #000000;
+	border-color: #000000;
+
+}
+
+
+/*-----QMenuBar-----*/
+QMenuBar
+{
+	background-color: #d6e1f0;
+	color: #000;
+
+}
+
+
+QMenuBar::disabled
+{
+	background-color: #404040;
+	color: #656565;
+	border-color: #051a39;
+
+}
+
+
+QMenuBar::item
+{
+    background-color: transparent;
+
+}
+
+
+QMenuBar::item:selected
+{
+    background-color: #a7dfff;
+	color: #000;
+
+}
+
+
+QMenuBar::item:pressed
+{
+    background-color: #98daff;
+    border: 1px solid #000;
+    margin-bottom: -1px;
+    padding-bottom: 1px;
+
+}
+
+
+/*-----QMenu-----*/
+QMenu
+{
+    background-color: #beccde;
+    border: 1px solid;
+    color: #000;
+
+}
+
+
+QMenu QWidget{
+	background-color: transparent;
+
+}
+
+
+QMenu::separator
+{
+    height: 1px;
+    background-color: #6d8eff;
+    color: #ffffff;
+    padding-left: 4px;
+    margin-left: 10px;
+    margin-right: 5px;
+
+}
+
+
+QMenu::item
+{
+    min-width : 150px;
+    padding: 3px 20px 3px 20px;
+
+}
+
+
+QMenu::item:selected
+{
+    background-color: #d6e1f0;
+    color: #000;
+
+}
+
+
+QMenu::item:disabled
+{
+    color: #262626;
+
+}
+
+
+/*-----QToolBar-----*/
+QToolBar
+{
+	background-color: #d6e1f0;
+	color: #ffffff;
+	border-color: #000000;
+
+}
+
+
+/*-----QToolButton-----*/
+QToolButton
+{
+	background-color: #d6e1f0;
+	color: #ffffff;
+	border-color: #000000;
+
+}
+
+
+QToolButton::hover
+{
+	background-color: #f0f5f3;
+	color: #ffffff;
+	border: none;
+
+}
+
+
+QToolButton::checked:hover
+{
+	background-color: #5cc4ff;
+	color: #ffffff;
+	border: none;
+
+}
+
+
+QToolButton::pressed
+{
+	background-color: #5cc4ff;
+	color: #ffffff;
+	border: none;
+
+}
+
+
+QToolButton::checked
+{
+	background-color: #5cc4ff;
+	color: #ffffff;
+	border: none;
+	show-decoration-selected: 0;
+	outline: 0;
+
+}
+
+
+/*-----QToolTip-----*/
+QToolTip
+{
+    border: 1px solid black;
+    background-color: #b2c1d5;
+    border-radius: 0px;
+    color: #000;
+}
+
+
+/*-----QLineEdit-----*/
+QLineEdit{
+	background-color: #fefffc;
+	color: #000;
+
+}
+
+
+/*-----QTextEdit-----*/
+QTableWidget{
+	background-color: #fff;
+	padding: 10px;
+	
+}
+
+
+/*-----QComboBox-----*/
+QComboBox
+{
+    background-color: #fefefe;
+    border: 1px solid #1e1e1e;
+    border-radius: 0px;
+    padding-left: 6px;
+    color: #000;
+    height: 20px;
+
+}
+
+
+QComboBox:on
+{
+	background-color: #fefefe;
+
+}
+
+
+QComboBox QAbstractItemView
+{
+    background-color: #dcdcdf;
+    color: #000;
+    border: 1px solid black;
+    selection-background-color: #217346;
+    selection-color: #dcdcdf;
+    outline: 0;
+
+}
+
+
+QComboBox::drop-down
+{
+    subcontrol-origin: padding;
+    subcontrol-position: top right;
+    width: 15px;
+    border-left-width: 0px;
+    border-left-color: darkgray;
+    border-left-style: solid; 
+    border-top-right-radius: 3px; 
+    border-bottom-right-radius: 3px;
+
+}
+
+
+QComboBox::down-arrow
+{
+	image: url("./ressources/down_arrow.png");
+	width:8px;
+	height:8px;
+
+}
+
+
+/*-----QSpinBox-----*/
+QSpinBox
+{
+    background-color: #fefefe;
+    border-width: 1px;
+    border-color: #1e1e1e;
+    border-style: solid;
+    color: #000;
+    padding: 2px;
+    selection-background-color: #4e4e8f;
+
+}
+
+
+QSpinBox::up-button, 
+QSpinBox::down-button
+{
+    background-color: #fefefe;
+
+}
+
+
+QSpinBox::up-button:hover, 
+QSpinBox::down-button:hover
+{
+    background-color: #fefefe;
+
+}
+
+
+QSpinBox::up-button:pressed, 
+QSpinBox::down-button:pressed
+{
+    background-color: #ebebeb;
+    border: 1px solid #ebebeb;
+
+}
+
+
+QSpinBox::down-arrow
+{
+    image: url("./ressources/down_arrow.png");
+    width: 7px;
+
+}
+
+
+QSpinBox::up-arrow
+{
+    image: url("./ressources/up_arrow.png");
+    width: 7px;
+
+}
+
+
+/*-----QSlider-----*/
+QSlider 
+{
+    background-color: transparent;
+    padding: 2px;
+
+}
+
+QSlider::groove:horizontal 
+{
+	subcontrol-origin: content;
+	background-color: transparent;
+	height: 15px;
+
+}
+
+QSlider::handle:horizontal 
+{
+    background-color: #4ebfff;
+    width: 15px;
+    border-radius: 7px;
+
+}
+
+QSlider::sub-page:horizontal 
+{
+    background-color: #999;
+    margin: 5px;
+    border-radius: 5px;
+
+}
+
+QSlider::add-page:horizontal 
+{
+    background-color: #666;
+    margin: 5px;
+    border-radius: 5px;
+
+}
+
+
+/*-----QScrollBar-----*/
+QScrollBar:horizontal 
+{
+    background-color: #beccde;
+	border: 1px solid darkgray;
+    height: 15px;
+
+}
+
+
+QScrollBar::handle:horizontal 
+{
+    border: 1px solid gray;
+	min-width: 100px;
+    background-color: #e6edf6;
+
+}
+
+
+QScrollBar::add-line:horizontal, 
+QScrollBar::sub-line:horizontal,
+QScrollBar::add-page:horizontal, 
+QScrollBar::sub-page:horizontal 
+{
+    width: 0px;
+    background-color: transparent;
+
+}
+
+
+QScrollBar:vertical 
+{
+    background-color: #beccde;
+	border: 1px solid darkgray;
+    width: 14px;
+
+}
+
+
+QScrollBar::handle:vertical 
+{
+    border: 1px solid gray;
+	min-height: 100px;
+    background-color: #e6edf6;
+
+}
+
+
+QScrollBar::add-line:vertical, 
+QScrollBar::sub-line:vertical,
+QScrollBar::add-page:vertical, 
+QScrollBar::sub-page:vertical 
+{
+    height: 0px;
+    background-color: transparent;
+
+}
+
+
+/*-----QStatusBar-----*/
+QStatusBar
+{
+	background-color: #d6e1f0;
+	color: #000000;
+	border-color: #000000;
+
+}
+
+
+'''
+
+FILES['OpenCryCommunity/Editor/Scripts/open_cry_themes/styles/MyWatch.qss'] = '''
+/*Copyright (c) DevSec Studio. All rights reserved.
+
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED *AS IS*, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+*/
+
+/*-----QWidget-----*/
+QWidget
+{
+	background-color: qlineargradient(spread:repeat, x1:1, y1:0, x2:1, y2:1, stop:0 rgba(24, 25, 29, 255),stop:1 rgba(42, 44, 51, 255));
+	color: #000000;
+	border-color: #000000;
+
+}
+
+
+/*-----QLabel-----*/
+QLabel
+{
+	background-color: transparent;
+	color: #ffffff;
+
+}
+
+
+QLabel::disabled
+{
+	background-color: transparent;
+	color: gray;
+
+}
+
+
+/*-----QMenuBar-----*/
+QMenuBar
+{
+	background-color: qlineargradient(spread:repeat, x1:1, y1:0, x2:1, y2:1, stop:0 rgba(42, 44, 51, 255), stop:1 rgba(24, 25, 29, 255));
+	color: #eee;
+	border-color: #000000;
+
+}
+
+
+QMenuBar::item
+{
+    background-color: transparent;
+
+}
+
+
+QMenuBar::item:disabled
+{
+    background-color: transparent;
+	color: gray;
+
+}
+
+
+QMenuBar::item:selected
+{
+    background-color: qlineargradient(spread:repeat, x1:1, y1:0, x2:1, y2:1, stop:0 rgba(171, 129, 102, 255),stop:1 rgba(140, 107, 85, 255));
+
+}
+
+
+QMenuBar::item:pressed
+{
+    background-color: qlineargradient(spread:repeat, x1:1, y1:0, x2:1, y2:1, stop:0 rgba(121, 79, 52, 255),stop:1 rgba(90, 57, 35, 255));
+    border: 1px solid #794f34;
+    margin-bottom: -1px;
+    padding-bottom: 1px;
+
+}
+
+
+/*-----QMenu-----*/
+QMenu
+{
+    background-color: qlineargradient(spread:repeat, x1:1, y1:0, x2:1, y2:1, stop:0 rgba(24, 25, 29, 255),stop:1 rgba(42, 44, 51, 255));
+    border: 1px solid;
+    color: #eee;
+
+}
+
+
+QMenu::separator
+{
+    height: 1px;
+    background-color: #000;
+    color: #ffffff;
+    padding-left: 4px;
+    margin-left: 10px;
+    margin-right: 5px;
+
+}
+
+
+QMenu::item
+{
+    min-width : 150px;
+    padding: 3px 20px 3px 20px;
+
+}
+
+
+QMenu::item:selected
+{
+    background-color: qlineargradient(spread:repeat, x1:1, y1:0, x2:1, y2:1, stop:0 rgba(121, 79, 52, 255),stop:1 rgba(90, 57, 35, 255));
+    color: #ffffff;
+
+}
+
+
+QMenu::item:disabled
+{
+    color: #262626;
+
+}
+
+
+
+/*-----QPushButton-----*/
+QPushButton
+{
+	background-color: qlineargradient(spread:repeat, x1:1, y1:0, x2:1, y2:1, stop:0 rgba(151, 109, 82, 255),stop:1 rgba(120, 87, 65, 255));
+	color: #000000;
+	border-color: #000000;
+	border-radius: 3px;
+
+}
+
+
+QPushButton::hover
+{
+	background-color: qlineargradient(spread:repeat, x1:1, y1:0, x2:1, y2:1, stop:0 rgba(171, 129, 102, 255),stop:1 rgba(140, 107, 85, 255));
+	color: #000000;
+	border-color: #000000;
+	border-radius: 3px;
+
+}
+
+
+QPushButton::pressed
+{
+	background-color: qlineargradient(spread:repeat, x1:1, y1:0, x2:1, y2:1, stop:0 rgba(121, 79, 52, 255),stop:1 rgba(90, 57, 35, 255));
+	color: #000000;
+	border-color: #000000;
+	border-radius: 3px;
+
+}
+
+
+QPushButton::checked
+{
+	background-color: qlineargradient(spread:repeat, x1:1, y1:0, x2:1, y2:1, stop:0 rgba(121, 79, 52, 255),stop:1 rgba(90, 57, 35, 255));
+	color: #000000;
+	border-color: #000000;
+	border-radius: 3px;
+
+}
+
+
+/*-----QSlider-----*/
+QSlider{
+	background-color: transparent;
+
+}
+
+
+QSlider::groove:horizontal 
+{
+	background-color: transparent;
+	height: 3px;
+
+}
+
+
+QSlider::sub-page:horizontal 
+{
+	background-color: qlineargradient(spread:repeat, x1:1, y1:0, x2:1, y2:1, stop:0 rgba(121, 79, 52, 255),stop:1 rgba(90, 57, 35, 255));
+
+}
+
+
+QSlider::add-page:horizontal 
+{
+	background-color: #666765;
+
+}
+
+
+QSlider::handle:horizontal 
+{
+	background-color: qlineargradient(spread:repeat, x1:1, y1:0, x2:1, y2:1, stop:0 rgba(151, 109, 82, 255),stop:1 rgba(120, 87, 65, 255));
+	width: 14px;
+	margin: -5px;
+	border-radius: 6px;
+
+}
+
+
+QSlider::handle:horizontal:hover 
+{
+	background-color: qlineargradient(spread:repeat, x1:1, y1:0, x2:1, y2:1, stop:0 rgba(121, 79, 52, 255),stop:1 rgba(90, 57, 35, 255));
+
+}
+
+
+QSlider::sub-page:horizontal:disabled 
+{
+	background-color: #bbb;
+	border-color: #999;
+
+}
+
+
+QSlider::add-page:horizontal:disabled 
+{
+	background-color: #eee;
+	border-color: #999;
+
+}
+
+
+QSlider::handle:horizontal:disabled 
+{
+	background-color: #eee;
+	border: 1px solid #aaa;
+	border-radius: 3px;
+
+}
+
+
+/*-----QStatusBar-----*/
+QStatusBar
+{
+	background-color: qlineargradient(spread:repeat, x1:1, y1:0, x2:1, y2:1, stop:0 rgba(42, 44, 51, 255), stop:1 rgba(24, 25, 29, 255));
+	color: #eee;
+	border-color: #000000;
+
+}
+
+
+'''
+
+FILES['OpenCryCommunity/Editor/Scripts/open_cry_themes/styles/VisualScript.qss'] = '''
+/*Copyright (c) DevSec Studio. All rights reserved.
+
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED *AS IS*, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+*/
+
+/*-----QWidget-----*/
+QWidget
+{
+	background-color: qlineargradient(spread:pad, x1:1, y1:0, x2:1, y2:1, stop:0 rgba(39, 39, 39, 255),stop:1 rgba(58, 58, 58, 255));
+	color: #fff;
+
+}
+
+
+/*-----QLabel-----*/
+QLabel
+{
+	background-color: transparent;
+	color: #fff;
+
+}
+
+
+/*-----QMenuBar-----*/
+QMenuBar 
+{
+	background-color: qlineargradient(spread:pad, x1:1, y1:0, x2:1, y2:1, stop:0 rgba(39, 39, 39, 255),stop:1 rgba(58, 58, 58, 255));   
+	border: none;
+	color: #fff;
+
+}
+
+
+QMenuBar::item 
+{
+	background-color: transparent;
+
+}
+
+
+QMenuBar::item:selected 
+{
+	background-color: #303030;
+	color: #fff;
+
+}
+
+
+QMenuBar::item:pressed 
+{
+	background-color: #1c1c1c;
+	color: #fff;
+
+}
+
+
+/*-----QMenu-----*/
+QMenu
+{
+    background-color: #1c1c1c;
+    border: 1px solid #222;
+    padding: 4px;
+    padding-right: 0px;
+
+}
+
+
+QMenu::item
+{
+    background-color: transparent;
+    padding: 2px 20px 2px 20px;
+
+}
+
+
+QMenu::item:disabled
+{
+    color: #555;
+    background-color: transparent;
+    padding: 2px 20px 2px 20px;
+
+}
+
+
+QMenu::item:selected
+{
+    background-color: #ff6530;
+    color: #000;
+
+}
+
+
+/*-----QToolBar-----*/
+QToolBar 
+{
+	background-color: qlineargradient(spread:pad, x1:1, y1:0, x2:1, y2:1, stop:0 rgba(58, 58, 58, 255),stop:1 rgba(39, 39, 39, 255));
+    border: none;
+    padding: 2px;
+
+}
+
+
+QToolBar::handle
+{
+    width: 10px;
+    margin: 4px 2px;
+
+}
+
+
+QToolBar::separator
+{
+    width: 1px;
+    margin: 0px 4px;
+    background-color: #565656;
+
+}
+
+
+/*-----QDialog-----*/
+QDialog 
+{
+	background-color: #1c1c1c;
+	border: 1px solid #000;
+	border-radius: 1px;
+	color: #fff;
+	opacity: 20;
+
+}
+
+
+/*-----QPlainTextEdit-----*/
+QPlainTextEdit
+{
+	color: #fff;
+	background-color: #1b1b1b;
+	selection-background-color: #bcbcbc;
+	selection-color: #000;
+	border: 1px solid darkgray;
+	border-top: none;
+	border-radius : 2px;
+
+}
+
+
+/*-----QTabBar-----*/
+QTabBar 
+{
+	background-color: transparent;
+	margin-top:0px;
+	border: 1px solid gray;
+}
+
+
+QTabBar::tear 
+{
+	width: 10px; 
+	border: none;
+
+}
+
+
+QTabWidget::tab-bar 
+{
+	border:none;
+	left: 0px;
+
+}
+
+
+QTabBar::tab 
+{
+	font: 7pt "Verdana";
+	font: bold;
+	color: #fff;
+	padding-left: 15px; 
+	padding-right: 15px; 
+	height: 25px;
+}
+
+
+QTabWidget::pane 
+{
+	border: 1px solid rgb(71, 71, 71); 
+	margin-top: 0px;
+
+}
+
+
+QTabBar::tab:!selected 
+{
+	color: #b1b1b1; 
+	border: 1px solid #1b1b1b;
+	background-color: #1b1b1b;
+}
+
+
+QTabBar::tab:selected 
+{
+	background-color: qlineargradient(spread:pad, x1:1, y1:0, x2:1, y2:1, stop:0 rgba(101, 101, 101, 255),stop:1 rgba(66, 66, 66, 255));
+	border: 1px solid #414141;
+	color: #fff;
+
+}
+
+
+QTabBar::tab:!selected:hover 
+{
+	color: #fff; 
+
+}
+
+
+/*-----QPushButton-----*/
+QPushButton 
+{
+	background-color: qlineargradient(spread:pad, x1:1, y1:0, x2:1, y2:1, stop:0 rgba(82, 82, 82, 255),stop:0.995192 rgba(75, 75, 75, 255));
+	color: #000;
+	border: 1px solid #606060;
+	border-radius: 2px;
+	padding: 2px;
+	margin-right: 5px;
+	
+}
+
+
+QPushButton:hover
+{
+	background-color: #8b8b8b;
+	
+}
+
+
+QPushButton:pressed
+{
+	background-color: #7c7c7c;
+
+}
+
+
+QPushButton:checked
+{
+	background-color: #7c7c7c;
+
+}
+
+
+/*-----QToolButton-----*/
+QToolButton 
+{
+	background-color: qlineargradient(spread:pad, x1:1, y1:0, x2:1, y2:1, stop:0 rgba(82, 82, 82, 255),stop:0.995192 rgba(75, 75, 75, 255));
+	color: #000;
+	border: 1px solid #606060;
+	border-radius: 2px;
+	padding: 2px;
+	margin-right: 5px;
+	
+}
+
+
+QToolButton:hover
+{
+	background-color: #8b8b8b;
+	
+}
+
+
+QToolButton:pressed
+{
+	background-color: #7c7c7c;
+
+}
+
+
+QToolButton:checked
+{
+	background-color: #7c7c7c;
+
+}
+
+
+/*-----QDockWidget-----*/
+ QDockWidget
+{
+	color : #000;
+	font-weight: bold;
+
+}
+
+
+QDockWidget::title 
+{
+	background-color: #888888;
+	border: 1px solid rgb(58, 58, 58);
+	padding: 2px;
+
+}
+
+
+QDockWidget::close-button
+{
+	max-width: 14px;
+	max-height: 14px;
+	margin-top:1px;
+
+}
+
+
+QDockWidget::float-button
+{
+	max-width: 14px;
+	max-height: 14px;
+	margin-top:1px;
+
+}
+
+
+QDockWidget::close-button:hover
+{
+	border: none;
+	background-color: none;
+
+}
+
+
+QDockWidget::float-button:hover
+{
+	border: none;
+	background-color: none;
+
+}
+
+
+/*-----QTreeWidget-----*/
+QTreeWidget
+{
+	show-decoration-selected: 0;
+	selection-background-color: transparent; /* Used on Mac */
+	selection-color: #fff; /* Used on Mac */
+	background-color: #292929;
+	border: 1px solid gray;
+	padding-top : 5px;
+	color: #fff;
+	font: 8pt;
+
+}
+
+
+QTreeView::item:selected
+{
+	color:#000;
+	background-color: #ff6530;
+	border-radius: 0px;
+
+}
+
+
+QTreeView::item:!selected:hover
+{
+	color:#000;
+	background-color: #8b8b8b;
+	border: none;
+	border-radius: 0px;
+
+}
+
+
+QTreeView::branch:has-children:!has-siblings:closed,
+QTreeView::branch:closed:has-children:has-siblings 
+{
+	image: url(://tree-closed.png);
+
+}
+
+
+QTreeView::branch:open:has-children:!has-siblings,
+QTreeView::branch:open:has-children:has-siblings  
+{
+	image: url(://tree-open.png);
+
+}
+
+
+/*-----QListView-----*/
+QListView 
+{
+    border : none;
+	background-color: #292929;
+    color: white;
+    show-decoration-selected: 1; /* make the selection span the entire width of the view */
+    outline: 0;
+	border: 1px solid gray;
+
+}
+
+
+QListView::disabled 
+{
+	background-color: #656565;
+	color: #1b1b1b;
+    border: 1px solid #656565;
+
+}
+
+
+QListView::item 
+{
+    padding: 1px;
+
+}
+
+
+QListView::item:alternate 
+{
+    background-color: #4a4b4d;
+
+}
+
+
+QListView::item:selected 
+{
+    border: 1px solid #6a6ea9;
+    border: none;
+    color: #000;
+
+}
+
+
+QListView::item:selected:!active 
+{
+    background-color: #ff6530;
+    border: none;
+    color: #000;
+
+}
+
+
+QListView::item:selected:active 
+{
+    background-color: #ff6530;
+    border: none;
+    color: #000;
+
+}
+
+
+QListView::item:hover {
+	color:#000;
+	background-color: #8b8b8b;
+    border: none;
+
+}
+
+
+/*-----QScrollBar-----*/
+QScrollBar:horizontal 
+{
+	background-color: #1b1b1b;
+	height: 17px;
+	margin-bottom: 1px;
+
+}
+
+
+QScrollBar::handle:horizontal 
+{
+	border-radius : 5px;
+	background-color: #ff6530;
+	min-width: 50px;
+	height : 10px;
+
+}
+
+
+QScrollBar::add-line:horizontal 
+{
+	border: none;
+	background-color: transparent;
+	width: 0px;
+
+}
+
+QScrollBar::add-line:horizontal:hover
+{
+	background-color: transparent;
+
+}
+
+
+QScrollBar::add-line:horizontal:pressed
+{
+	background-color: transparent;
+
+}
+
+
+QScrollBar::sub-line:horizontal
+{
+	border: none;
+	background-color: transparent;
+	border-radius :0px;
+	width: 0px;
+	
+}
+
+
+QScrollBar::sub-line:horizontal:hover 
+{
+	background-color: transprarent;
+
+}
+
+
+QScrollBar::sub-line:horizontal:pressed 
+{
+	background-color: transparent;
+
+}
+
+
+QScrollBar:left-arrow:horizontal 
+{
+	width: 0px;
+	height: 0px;
+	background: transparent;
+
+}
+
+
+QScrollBar::right-arrow:horizontal 
+{
+	width: 0px;
+	height: 0px;
+	background: transparent;
+
+}
+
+
+QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal
+{
+	background-color: transparent;
+
+}
+
+
+QScrollBar:vertical 
+{
+	background-color: #1b1b1b;
+	border : none;
+	width: 10px;
+
+}
+
+
+QScrollBar::handle:vertical 
+{
+	background-color: #ff6530;
+	min-height: 80px;
+	width : 10px;
+	margin: 0px;
+
+}
+
+
+QScrollBar::add-line:vertical
+{
+	border: none;
+	background: transparent;
+	height: 0px;
+	subcontrol-position: none;
+	subcontrol-origin: none;
+
+}
+
+
+QScrollBar::add-line:vertical:hover 
+{
+	background-color: transparent;
+
+}
+
+QScrollBar::add-line:vertical:pressed 
+{
+	background-color: transparent;
+
+}
+
+QScrollBar::sub-line:vertical 
+{
+	border: none;
+	background: transparent;
+	height: 0px;
+
+}
+
+
+QScrollBar::sub-line:vertical:hover 
+{
+	background-color: transparent;
+
+}
+
+
+QScrollBar::sub-line:vertical:pressed 
+{
+	background-color: transparent;
+
+}
+
+
+QScrollBar::up-arrow:vertical
+{
+	width: 0px;
+	height: 0px;
+	background: transparent;
+
+}
+
+
+QScrollBar::down-arrow:vertical 
+{
+	width: 0px;
+	height: 0px;
+	background: transparent;
+
+}
+
+
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical 
+{
+	background-color: transparent;
+
+}
+
+
+/*-----QStatusBar-----*/
+QStatusBar 
+{
+	color: #fff;
+	background-color: qlineargradient(spread:pad, x1:1, y1:0, x2:1, y2:1, stop:0 rgba(39, 39, 39, 255),stop:1 rgba(58, 58, 58, 255));
+
+}
+
+
+QStatusBar::item 
+{
+	background-color: transparent;
+	color: #fff;
+
+}
+
+'''
+
+FILES['OpenCryCommunity/LICENSE.txt'] = '''
+OpenCryBridge is available under either of these licenses, at your choice:
+
+  * Apache License, Version 2.0   https://www.apache.org/licenses/LICENSE-2.0
+  * MIT License                   (text below)
+
+This matches Open 3D Engine. SPDX-License-Identifier: Apache-2.0 OR MIT
+
+Scripts/import_sbox.py downloads s&box sources, Copyright (c) 2025 Facepunch Studios Ltd, which are
+MIT-licensed, and stores their license beside them in External/sbox. They are not part of this
+repository. If you distribute a build that contains them, include External/sbox/LICENSE.md and the
+notices in External/sbox/thirdpartylegalnotices.
+
+----------------------------------------------------------------------------------------------------
+MIT License
+
+Copyright (c) 2026 OpenCryBridge contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+associated documentation files (the "Software"), to deal in the Software without restriction,
+including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense,
+and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial
+portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT
+LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+'''
+
+FILES['OpenCryCommunity/Licenses/CryEngineCommunityEdition.txt'] = '''
+MIT License
+
+Copyright (c) 2025 Pterosoft studio
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+'''
+
+FILES['OpenCryCommunity/Licenses/GTRONICK-QSS.txt'] = '''
+MIT License
+
+Copyright (c) 2018 Jaime Quiroga
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+'''
+
+FILES['OpenCryCommunity/Licenses/webgl-noise.txt'] = '''
+Copyright (C) 2011 by Ashima Arts (Simplex noise)
+Copyright (C) 2011-2016 by Stefan Gustavson (Classic noise and others)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+'''
+
+FILES['OpenCryCommunity/README.md'] = '''
+# OpenCryCommunity
+
+The parts of [CRYENGINE Community Edition](https://github.com/raiogam/-CRYENGINE-Community-Edition-) (commit `d0407b4`)
+that are really open source, ported to O3DE. No Crytek code, no FMOD, no Oculus SDK, no CryEngine install.
+
+| Part | How to use it |
+|---|---|
+| Comics effect: ink outlines, brightness steps, hatching | `r_comics 1` in the console. `r_comicsBlend`, `r_comicsLevels`, `r_comicsSaturation`, `r_comicsHatching`, `r_comicsOutline`, `r_comicsOutlineWidth`, `r_comicsEdgeThreshold` and `r_comicsTint` adjust it |
+| Simplex noise in 2D, 3D and 4D for shaders | `#include <OpenCryCommunity/SimplexNoise.azsli>`, then `SimplexNoise(p)` |
+| Editor themes: Darkeum, ManjaroMix, Medize, MyWatch, VisualScript | Enable the QtForPython Gem. Open the **Editor Themes** pane from the Tools menu, or run `import open_cry_themes; open_cry_themes.apply("Darkeum")` |
+
+Copy the folder into the `Gems` folder of O3DE and enable `OpenCryCommunity` for your project.
+`OpenCryBridge/Scripts/setup.py` does it too. The effect adds its passes after `PostProcessPass` in every main pipeline
+that has one. No pipeline file changes. The effect limits colors to 0 to 1, so it is not for HDR displays.
+
+## What was left out, and why
+
+The MIT license in that repository covers what its authors wrote. Its own README says the engine stays under Crytek's
+CRYENGINE license. That license does not allow the code to be copied into another engine, so a file stays out when
+Crytek's notice is in it, or when it is a changed copy of a Crytek file.
+
+| Files | Reason |
+|---|---|
+| 187 source, shader and config files | carry Crytek's name or notice, also where the community changed them |
+| `CrySpatial` audio plugin | "Crytek GmbH. All rights reserved", and it needs the closed FMOD SDK |
+| `Reflection.cfi`, `Total_Illumination_Shading.cfi`, `DeviceCommandListImpl.h`, `SkyHDR.ext`, CMake files | no notice, but built on Crytek's own shader and renderer code, so their origin is not clear |
+| `RayTracing.cfx` | community work, but unfinished: it calls functions that do not exist, and its `.cpp` and `.h` are empty. O3DE has its own ray tracing |
+| Oculus and NVIDIA files | their own SDK licenses |
+| `GpuSNoise.cfi` | a Crytek conversion. The noise here comes straight from the MIT original by Ashima Arts instead |
+| Blender, Light Kims, Pro Blue, `stylesheet*`, `vsstyle` themes | largely the same text as Crytek's own style sheet |
+| `Dark.qss` | says nothing about its author |
+| Textures, icons, models, particles, the `.dll` files | Crytek assets or binaries |
+
+## Licenses
+
+New code: Apache-2.0 or MIT. Ported parts keep their MIT licenses, in `Licenses` and at the top of the theme files.
+'''
+
+FILES['OpenCryCommunity/gem.json'] = '''
+{
+    "gem_name": "OpenCryCommunity",
+    "version": "0.1.0",
+    "display_name": "OpenCry Community (open parts of CRYENGINE Community Edition)",
+    "license": "MIT",
+    "license_url": "https://opensource.org/licenses/MIT",
+    "origin": "OpenCryBridge contributors",
+    "origin_url": "",
+    "type": "Code",
+    "summary": "Comics post effect for Atom, simplex noise for AZSL shaders, and Editor themes.",
+    "canonical_tags": ["Gem"],
+    "user_tags": ["Rendering", "PostEffect", "Editor"],
+    "platforms": ["Linux", "Windows"],
+    "icon_path": "",
+    "requirements": "",
+    "documentation_url": "",
+    "dependencies": ["Atom_RPI", "Atom_Feature_Common"],
+    "repo_uri": "",
+    "compatible_engines": [],
+    "engine_api_dependencies": []
+}
+'''
+
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
     root = Path(sys.argv[1]).expanduser()
-    for gem in ("OpenCryBridge", "OpenCryBridgeUi"):
+    for gem in ("OpenCryBridge", "OpenCryBridgeUi", "OpenCryCommunity"):
         if (root / gem).exists():
             sys.exit(f"{root / gem} already exists. Nothing was changed.")
     for name, text in FILES.items():

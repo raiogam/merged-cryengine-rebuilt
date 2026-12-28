@@ -82,6 +82,9 @@ def main():
         # Shows the panels. It lies next to this Gem and has no use without the s&box libraries.
         if not args.without_sbox and (GEM.parent / "OpenCryBridgeUi").exists():
             gems.append(GEM.parent / "OpenCryBridgeUi")
+        # Effects and themes that work on their own.
+        if (GEM.parent / "OpenCryCommunity").exists():
+            gems.append(GEM.parent / "OpenCryCommunity")
         for gem in gems:
             run(cli, "register", "--gem-path", gem)
             run(cli, "enable-gem", "--gem-name", gem.name, "--project-path", args.project)
