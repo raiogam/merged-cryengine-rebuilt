@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0 OR MIT
-"""Prepare the Gem: fetch the s&box libraries, build the C# side, and add the Gem to a project.
+"""Build the C# side of the Gem, and add the Gem to a project.
 
     python3 Scripts/setup.py                                   # C# with the s&box libraries
-    python3 Scripts/setup.py --without-sbox                    # C# only, nothing is fetched from s&box
-    python3 Scripts/setup.py --engine ~/o3de --project ~/Game  # also register and enable the Gem
+    python3 Scripts/setup.py --without-sbox                    # only the C# scripting itself
+    python3 Scripts/setup.py --engine ~/o3de --project ~/Game  # also register and enable the Gems
+
+The s&box sources come with the Gem in External/sbox. When that folder is missing, as after unpacking the one-file text
+version, they are fetched from GitHub first.
 """
 import argparse
 import os
@@ -56,7 +59,7 @@ def build_managed(with_sbox: bool):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--without-sbox", action="store_true")
-    parser.add_argument("--sbox-source", type=Path, help="existing sbox-public checkout to use instead of cloning")
+    parser.add_argument("--sbox-source", type=Path, help="sbox-public checkout to import again, in place of the sources in External/sbox")
     parser.add_argument("--engine", type=Path, help="O3DE engine folder")
     parser.add_argument("--project", type=Path, help="O3DE project folder")
     args = parser.parse_args()
@@ -67,14 +70,21 @@ def main():
         parser.error("--engine and --project go together")
 
     if not args.without_sbox:
-        source = ["--source", args.sbox_source] if args.sbox_source else []
-        run(sys.executable, GEM / "Scripts" / "import_sbox.py", *source)
+        if args.sbox_source:
+            run(sys.executable, GEM / "Scripts" / "import_sbox.py", "--no-build", "--source", args.sbox_source)
+        elif not (GEM / "External" / "sbox" / "IMPORT.json").exists():
+            run(sys.executable, GEM / "Scripts" / "import_sbox.py", "--no-build")
     build_managed(not args.without_sbox)
 
     if args.engine:
         cli = args.engine / "scripts" / ("o3de.bat" if os.name == "nt" else "o3de.sh")
-        run(cli, "register", "--gem-path", GEM)
-        run(cli, "enable-gem", "--gem-name", "OpenCryBridge", "--project-path", args.project)
+        gems = [GEM]
+        # Shows the panels. It lies next to this Gem and has no use without the s&box libraries.
+        if not args.without_sbox and (GEM.parent / "OpenCryBridgeUi").exists():
+            gems.append(GEM.parent / "OpenCryBridgeUi")
+        for gem in gems:
+            run(cli, "register", "--gem-path", gem)
+            run(cli, "enable-gem", "--gem-name", gem.name, "--project-path", args.project)
         scripts = args.project / "Scripts" / "CSharp"
         if not args.without_sbox and not scripts.exists():
             shutil.copytree(GEM / "Samples" / "Scripts", scripts)

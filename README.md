@@ -1,1 +1,21 @@
 # merged-cryengine-rebuilt
+
+Open source parts of [s&box](https://github.com/Facepunch/sbox-public) for
+[Open 3D Engine](https://github.com/o3de/o3de), as text sources that you copy into O3DE.
+
+| Folder | What |
+|---|---|
+| `Gems/OpenCryBridge` | C# scripting with hot reload, the s&box libraries, navigation, console commands, header catalog |
+| `Gems/OpenCryBridgeUi` | shows s&box Razor panels on screen through LyShine |
+
+O3DE owns the world. Its own CryEngine-derived layers, CryCommon and LyShine, are the middle. No O3DE file is changed.
+
+## Copy and paste into O3DE
+
+1. Copy both folders in `Gems` into the `Gems` folder of O3DE. For a single text file instead, use `OpenCryBridge.onefile.py`.
+2. Install the .NET 10 SDK or newer.
+3. Run `python3 Gems/OpenCryBridge/Scripts/setup.py --engine <o3de> --project <your project>`.
+4. Rebuild the project.
+
+Details, limits and what is still untested: [Gems/OpenCryBridge/README.md](Gems/OpenCryBridge/README.md).
+**The Gems have not been built inside a full O3DE build yet.**

@@ -33,6 +33,9 @@ Hud
             background: linear-gradient(to right, #b3261e, #f2684a);
             transition: width 0.3s ease-out;
         }
+
+        // Without a position it would be painted below the bar, as in a browser.
+        label { position: relative; }
     }
 
     .menu

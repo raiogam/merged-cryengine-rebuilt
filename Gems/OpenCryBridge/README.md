@@ -2,21 +2,34 @@
 
 C# scripting with hot reload for Open 3D Engine, joined to the MIT-licensed s&box libraries.
 O3DE owns the world. CryCommon, the CryEngine-derived layer that ships in O3DE, handles logging,
-console commands and variables. Source 2, CryEngine itself and closed packages are not used.
+console commands and variables. LyShine, O3DE's CryEngine-derived UI layer, shows the C# panels.
+Source 2, CryEngine itself and closed packages are not used.
 
 ## Install
 
 You need O3DE, Python 3, Git, and the .NET 10 SDK or newer.
 
+Copy the folders `OpenCryBridge` and `OpenCryBridgeUi` into the `Gems` folder of O3DE, or keep them
+side by side anywhere else. No O3DE file is changed. Then:
+
 ```bash
-cp -r OpenCryBridge ~/o3de/Gems/          # or keep it anywhere
 cd ~/o3de/Gems/OpenCryBridge
 python3 Scripts/setup.py --engine ~/o3de --project ~/MyGame
 ```
 
-Rebuild your project. In the Editor, add **C# Script** to an entity and set **Class** to `Door` or
-`Spinner`. Scripts live in `<project>/Scripts/CSharp`. Save one while the game runs and it reloads,
-keeping its state. If it does not compile, the old version keeps running and the error is logged.
+This builds the C# side, registers and enables both Gems, and copies the samples to
+`<project>/Scripts/CSharp`. Run it again on each computer: the C# build output is not in Git.
+
+Rebuild your project. In the Editor, add **C# Script** to an entity and set **Class** to one of:
+
+| Class | What it shows |
+|---|---|
+| `Spinner`, `Door` | movement and input |
+| `Guard` | walks to a target around obstacles (needs static PhysX colliders as ground) |
+| `Hud` | s&box panel in Razor and SCSS: health bar, menu on Tab, text entry |
+
+Save a script or stylesheet while the game runs and it reloads, keeping its state. If it does not
+compile, the old version keeps running and the error is logged.
 
 ```csharp
 public sealed class Spinner : Component
@@ -26,7 +39,23 @@ public sealed class Spinner : Component
 }
 ```
 
-Only want C#? `setup.py --without-sbox` fetches nothing from s&box. Scripts then derive from
+```razor
+@inherits PanelComponent
+<root><button onclick=@(() => Clicks++)>Clicked @Clicks times</button></root>
+@code { int Clicks { get; set; }  protected override int BuildHash() => Clicks; }
+```
+
+```csharp
+var enemy = GameObject.Create("Enemy", new Vector3(100, 0, 0));   // inches, X forward, as in s&box
+var navigation = new Navigation();
+navigation.Build(BBox.FromPositionAndSize(WorldPosition, 4000));  // reads static PhysX colliders
+var path = navigation.FindPath(WorldPosition, enemy.WorldPosition);
+DebugDraw.Path(path, Color.Yellow);
+
+[ConsoleCommand("hurt")] static void Hurt(int amount = 10) { }    // in the O3DE console, through CryCommon
+```
+
+Only want C#? `setup.py --without-sbox` leaves the s&box libraries out. Scripts then derive from
 `Behaviour`, mark members `[Exposed]`, and use O3DE units directly.
 
 **Scripts are trusted code.** They run with the full rights of the game. Do not load scripts from
@@ -38,40 +67,97 @@ people you do not trust.
 |---|---|---|
 | C interface between engine and C# | `Code/Include/OpenCryBridge/BridgeAbi.h` | works |
 | .NET host, no link-time dependency | `Code/Source/Host` | works |
-| Logging, console, variables through CryCommon | `Code/Source/Cry` | compiled against O3DE headers |
-| O3DE system component and C# Script component | `Code/Source/Clients` | compiled against O3DE headers |
+| Logging, console commands, variables through CryCommon | `Code/Source/Cry` | checked against O3DE headers |
+| Creating entities, debug lines, collision geometry | `Code/Source/World` | checked against O3DE headers |
+| O3DE system component and C# Script component | `Code/Source/Clients` | checked against O3DE headers |
 | Lifecycle, properties, Roslyn builds, hot reload | `Managed/OpenCry.Managed` | works |
 | s&box style `Component` and `GameObject`, unit conversion | `Managed/OpenCry.Sandbox` | works |
+| `Navigation` on the s&box navigation library | `Managed/OpenCry.Sandbox` | works |
+| s&box panels: Razor, SCSS, layout, input, text | `Managed/OpenCry.UI` | works, painted on the CPU with Skia |
+| Showing the panels through LyShine | `../OpenCryBridgeUi` | checked against O3DE headers |
 | Open stand-in for the closed ActionGraphs metadata | `Managed/OpenGraph.Metadata` | works; graphs do not run |
-| s&box importer, pinned commit | `Scripts/import_sbox.py` | works |
+| s&box sources, pinned commit, and their importer | `External/sbox`, `Scripts/import_sbox.py` | works |
 | s&box scene and prefab converter | `Scripts/convert_scene.py` | works; not yet opened in the Editor |
 | Header catalog, detection and installer | `Headers`, `Code/Include/OpenHeaders` | works |
 
 "Works" means covered by the tests in `Tests`, which run the real .NET runtime against a small fake
-world. **The Gem has not been built or run inside a full O3DE build yet.**
+world. "Checked" means the compiler accepts it with the real O3DE headers, and nothing more.
+**The Gems have not been built or run inside a full O3DE build yet**, and not on Windows.
+
+### Panels
+
+Drawn: colors, gradients, images, borders, rounded corners, shadows, outlines, opacity, transforms,
+clipping, transitions, text with shadows and outlines, text entry. Not drawn: filters, masks, border images,
+`background-clip: text`, gradients on text, and panels that paint themselves with `OnDraw`. Scrollbars are
+untested. Images load from the script folder only, never from the web.
+
+Fonts are binary files, so none are included. Put `.ttf` or `.otf` files in
+`Scripts/CSharp/fonts`. Otherwise a system font is used.
+
+As in s&box, `position: absolute` panels are painted over their siblings that have no position.
 
 ### s&box libraries
 
-These 15 build without Source 2 and without ActionGraphs: System, Bind, Filesystem, Reflection,
-Hotload, Layout, Navigation, Mounting, Projects, CodeUpgrader, Generator, Razor, Compiling,
-Services.Public, and the Razor component contracts. System, Layout and Navigation can be used from
-scripts now. The others are built and ready to connect.
+`External/sbox` holds the C# sources of these 32 projects at s&box commit `2f513945c3b7`, moved from .NET 11 to
+.NET 10. All of them build without Source 2 and without ActionGraphs. System, Layout, UI, Razor, Filesystem,
+Reflection, Compiling and Navigation are in use by the Gem. The rest is there to use and is **not connected to O3DE**.
+That includes Borealis, the s&box renderer: it does not draw O3DE scenes.
 
-`Sandbox.Reflection` is built without `NodeLibrary.cs`, the adapter for the closed graph runtime.
+| Project | What |
+|---|---|
+| `Sandbox.System` | math, time, attributes, diagnostics, utilities |
+| `Sandbox.Bind` | property binding |
+| `Sandbox.Filesystem` | virtual file system and file watching |
+| `Sandbox.Reflection` | type library |
+| `Sandbox.Hotload` | object migration between assembly versions |
+| `Sandbox.Layout` | flexbox and grid layout |
+| `Sandbox.Navigation` | navigation mesh, path queries, crowds |
+| `Sandbox.Mounting` | content mounting interfaces |
+| `Sandbox.Projects` | project file model |
+| `Sandbox.CodeUpgrader` | Roslyn analyzers that migrate old API use |
+| `Sandbox.Generator` | source generators |
+| `Sandbox.Razor` | Razor UI compiler |
+| `Sandbox.Compiling` | runtime C# compilation |
+| `Sandbox.Services.Public` | service data models |
+| `Microsoft.AspNetCore.Components` | Razor component contracts |
+| `Sandbox.Services` | service clients and serializers |
+| `Sandbox.SolutionGenerator` | IDE project files for scripts |
+| `Sandbox.ContentBuild` | content dependency tracking |
+| `ThirdParty/Topten.RichTextKit` | text shaping and layout |
+| `Borealis` | managed scene renderer: visibility, lighting, frame recording |
+| `Borealis.Vulkan` | Vulkan device layer |
+| `Borealis.Content` | render content interfaces |
+| `Borealis.Shaders` | shader descriptions |
+| `Borealis.ShaderRuntime` | shader loading at run time |
+| `Borealis.Drawing` | 2D drawing |
+| `Borealis.Sdl` | SDL windows and input |
+| `Borealis.Slang` | Slang shader compilation |
+| `Borealis.Source2` | file format readers |
+| `Sandbox.Graphics` | images, text, SVG and 2D painting |
+| `Sandbox.UI` | panels, stylesheets, Razor interface |
+| `Sandbox.Desktop` | desktop windows for panels |
+| `Borealis.Backend` | joins the renderer to the Vulkan device |
+
+Upstream's own tests pass on this version for Borealis (389, 1 skipped by them), Navigation (336) and text (28).
+`IMPORT.json` lists every file with its original hash and the 2 source files that were patched. Project files
+were adapted too, and `NodeLibrary.cs`, the adapter for the closed graph runtime, is left out.
 `Sandbox.Compiling` and `Sandbox.System` reference the MIT-licensed Sentry package. Nothing in this
 Gem starts it, so no reports are sent.
 
-### Not done
+### Not included, and why
 
-`Sandbox.Engine`, the editor, UI rendering and Borealis call the native Source 2 engine in hundreds of
-files. Each call needs an O3DE replacement. Suggested order:
+- Source 2 binaries, the ActionGraphs package, and the generated calls into them: closed.
+- `Sandbox.Engine` and the editor: open C#, but they call native Source 2 in hundreds of files. Each call needs an
+  O3DE replacement.
+- Models, sounds, textures and fonts: this is a text-only copy, and their licenses vary.
 
-1. Build and run this Gem in O3DE. Fix what that shows.
+Suggested order for what comes next:
+
+1. Build and run the Gems in O3DE. Fix what that shows.
 2. Inspector: list classes and typed properties using `DescribeScripts`.
-3. UI: `Sandbox.UI` on `Sandbox.Layout`, drawn by an Atom pass.
-4. Audio, animation, and spawning prefabs from C#.
-5. Networked properties over the Multiplayer Gem.
-6. Borealis as an optional renderer.
+3. Audio, animation, and spawning prefabs from C#.
+4. Networked properties over the Multiplayer Gem.
+5. Borealis as an optional renderer.
 
 ## Header library
 
@@ -98,6 +184,12 @@ libraries are skipped unless you ask, since linking them affects the license of 
 are detected but never fetched. Names that are programs or protocols, such as Tor or IPFS, have a note
 on how to reach them. License and package columns are a guide: check them before you ship.
 
+## One-file text version
+
+`python3 Scripts/pack_text.py OpenCryBridge.onefile.py` writes both Gems, without `External/sbox`, as one text file.
+Paste it anywhere, save it, and run `python3 OpenCryBridge.onefile.py ~/o3de/Gems`. `setup.py` then fetches the s&box
+sources from GitHub.
+
 ## Tests
 
 ```bash
@@ -107,4 +199,5 @@ cmake -B build && cmake --build build && ctest --test-dir build --output-on-fail
 
 ## License
 
-Apache-2.0 or MIT, like O3DE. See `LICENSE.txt`.
+Apache-2.0 or MIT, like O3DE. See `LICENSE.txt`. The sources in `External/sbox` are MIT, copyright Facepunch Studios.
+Keep `External/sbox/LICENSE.md` and `External/sbox/thirdpartylegalnotices` when you copy them.

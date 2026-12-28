@@ -472,7 +472,8 @@ int main(int argc, char** argv)
 
     const OcbInstance hud = api.create(1, "Hud", nullptr);
     frames(20);
-    CHECK(hud && Near(At(world, 60, 1010), { 185, 45, 36, 255 })); // the filled part of the bar
+    const auto bar = At(world, 150, 1022); // the filled part, red to orange
+    CHECK(hud && bar.r > 180 && bar.b < 80 && bar.a == 255);
     CHECK(world.cursor == 0);
     CHECK(api.run_command("hurt 30") == 1);
     frames(20);

@@ -4,3 +4,4 @@ obj/
 build/
 build.log
 __pycache__/
+logs/
