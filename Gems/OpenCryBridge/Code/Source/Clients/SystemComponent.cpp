@@ -11,7 +11,9 @@
 #include <AzCore/Math/Transform.h>
 #include <AzCore/Serialization/SerializeContext.h>
 #include <AzCore/Settings/SettingsRegistry.h>
+#include <AzFramework/Input/Buses/Requests/InputTextEntryRequestBus.h>
 #include <AzFramework/Input/Channels/InputChannel.h>
+#include <AzFramework/Input/Devices/Keyboard/InputDeviceKeyboard.h>
 #include <AzFramework/Input/Devices/Mouse/InputDeviceMouse.h>
 #include <AzFramework/Physics/Common/PhysicsSceneQueries.h>
 #include <AzFramework/Physics/PhysicsScene.h>
@@ -188,8 +190,8 @@ namespace OpenCryBridge
     AZ_COMPONENT_IMPL(SystemComponent, "OpenCryBridgeSystemComponent", SystemComponentTypeId);
 
     SystemComponent::SystemComponent()
-        : InputChannelEventListener(false)
-        , InputTextEventListener(false)
+        : InputChannelEventListener(InputChannelEventListener::GetPriorityUI(), false) // like LyShine, before the game
+        , InputTextEventListener(InputTextEventListener::GetPriorityUI(), false)
         , m_physicsStep(
               [this](AzPhysics::SceneHandle, float step)
               {
@@ -288,7 +290,7 @@ namespace OpenCryBridge
         {
             const auto& input = static_cast<SystemComponent*>(self)->m_input;
             const auto found = input.find(channel);
-            return found != input.end() ? found->second : 0.0f;
+            return found == input.end() ? 0.0f : found->second.m_value != 0.0f ? found->second.m_value : found->second.m_new;
         };
         api.entity_create = &World::CreateEntity;
         api.entity_destroy = &World::DestroyEntity;
@@ -318,9 +320,9 @@ namespace OpenCryBridge
             Overlay* overlay = OverlayInterface::Get();
             return overlay && overlay->Show(pixels, width, height) ? 1 : 0;
         };
-        api.show_cursor = [](void* self, int32_t visible)
+        api.capture_input = [](void* self, int32_t flags)
         {
-            static_cast<SystemComponent*>(self)->ShowCursor(visible != 0);
+            static_cast<SystemComponent*>(self)->CaptureInput(flags);
         };
         return api;
     }
@@ -349,17 +351,19 @@ namespace OpenCryBridge
         InputChannelEventListener::Connect();
         InputTextEventListener::Connect();
         AZ::TickBus::Handler::BusConnect();
+        AzFramework::GameEntityContextEventBus::Handler::BusConnect();
     }
 
     void SystemComponent::Deactivate()
     {
+        AzFramework::GameEntityContextEventBus::Handler::BusDisconnect();
         AZ::TickBus::Handler::BusDisconnect();
         InputTextEventListener::Disconnect();
         InputChannelEventListener::Disconnect();
         m_physicsStep.Disconnect();
         m_input.clear();
         m_host.Stop();
-        ShowCursor(false);
+        CaptureInput(0);
         m_cry.Disconnect();
     }
 
@@ -394,6 +398,15 @@ namespace OpenCryBridge
         }
         m_time += deltaTime;
         m_host.Api().tick(m_time, deltaTime);
+        for (auto& [name, input] : m_input)
+        {
+            input.m_new = 0.0f;
+        }
+    }
+
+    void SystemComponent::OnPreGameEntitiesStarted()
+    {
+        m_time = 0.0; // every level, and every run in the Editor, starts from zero
     }
 
     int SystemComponent::GetTickOrder()
@@ -403,19 +416,51 @@ namespace OpenCryBridge
 
     bool SystemComponent::OnInputChannelEventFiltered(const AzFramework::InputChannel& channel)
     {
-        const char* name = channel.GetInputChannelId().GetName();
-        const float value = channel.IsStateEnded() ? 0.0f : channel.GetValue();
-        m_input[name] = value;
-        // Panels need every press in order. A held key repeats its state each frame, and only the wheel needs that.
-        const bool wheel = channel.GetInputChannelId() == AzFramework::InputDeviceMouse::Movement::Z;
-        const bool moved = channel.GetInputChannelId() == AzFramework::InputDeviceMouse::Movement::X ||
-            channel.GetInputChannelId() == AzFramework::InputDeviceMouse::Movement::Y ||
-            channel.GetInputChannelId() == AzFramework::InputDeviceMouse::SystemCursorPosition;
-        if (m_host.IsRunning() && !moved && (wheel ? value != 0.0f : channel.IsStateBegan() || channel.IsStateEnded()))
+        using AzFramework::InputDeviceMouse;
+        const AzFramework::InputChannelId& id = channel.GetInputChannelId();
+        const bool wheel = id == InputDeviceMouse::Movement::Z;
+        const bool moved = id == InputDeviceMouse::Movement::X || id == InputDeviceMouse::Movement::Y ||
+            id == InputDeviceMouse::SystemCursorPosition;
+        const bool began = channel.IsStateBegan();
+        const bool ended = channel.IsStateEnded();
+        const float value = ended ? 0.0f : channel.GetValue();
+
+        // s&box's rule: a key or button belongs to whoever has it when it goes down, until it comes up. So typing in a panel
+        // moves no player and the click that closes a menu fires no gun, in scripts and in O3DE's own components.
+        Input& input = m_input[id.GetName()];
+        if (began || wheel || moved)
         {
-            m_host.Api().input_event(name, value);
+            input.m_taken = IsCaptured(channel);
         }
-        return false; // scripts observe input and never take it from others
+        input.m_value = input.m_taken ? 0.0f : value;
+        if (began)
+        {
+            input.m_new = input.m_value;
+        }
+        // Panels need every press in order. A held key repeats its state each frame, and only the wheel needs that.
+        if (m_host.IsRunning() && !moved && (wheel ? value != 0.0f : began || ended))
+        {
+            m_host.Api().input_event(id.GetName(), value);
+        }
+        return input.m_taken && !ended; // a release is for everyone, so nothing stays pressed
+    }
+
+    bool SystemComponent::IsCaptured(const AzFramework::InputChannel& channel) const
+    {
+        using namespace AzFramework;
+        const InputDeviceId device = channel.GetInputDevice().GetInputDeviceId();
+        const InputChannelId& id = channel.GetInputChannelId();
+        int32_t flag = 0;
+        if (InputDeviceKeyboard::IsKeyboardDevice(device))
+        {
+            flag = OCB_CAPTURE_KEYBOARD;
+        }
+        else if (InputDeviceMouse::IsMouseDevice(device) && id != InputDeviceMouse::SystemCursorPosition)
+        {
+            const bool movement = id == InputDeviceMouse::Movement::X || id == InputDeviceMouse::Movement::Y;
+            flag = movement ? OCB_CAPTURE_CURSOR : OCB_CAPTURE_MOUSE;
+        }
+        return (m_captured & flag) != 0;
     }
 
     bool SystemComponent::OnInputTextEventFiltered(const AZStd::string& textUTF8)
@@ -424,7 +469,23 @@ namespace OpenCryBridge
         {
             m_host.Api().text_input(textUTF8.c_str());
         }
-        return false;
+        return (m_captured & OCB_CAPTURE_KEYBOARD) != 0;
+    }
+
+    void SystemComponent::CaptureInput(int32_t flags)
+    {
+        using namespace AzFramework;
+        ShowCursor((flags & OCB_CAPTURE_CURSOR) != 0);
+        // This opens the keyboard on the screen of a phone. Elsewhere typed text arrives anyway, unless O3DE was built otherwise.
+        if ((flags & ~m_captured) & OCB_CAPTURE_KEYBOARD)
+        {
+            InputTextEntryRequestBus::Broadcast(&InputTextEntryRequests::TextEntryStart, InputTextEntryRequests::VirtualKeyboardOptions());
+        }
+        else if ((m_captured & ~flags) & OCB_CAPTURE_KEYBOARD)
+        {
+            InputTextEntryRequestBus::Broadcast(&InputTextEntryRequests::TextEntryStop);
+        }
+        m_captured = flags;
     }
 
     void SystemComponent::ShowCursor(bool visible)

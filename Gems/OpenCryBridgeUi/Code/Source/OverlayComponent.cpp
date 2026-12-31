@@ -64,10 +64,10 @@ namespace OpenCryBridgeUi
         {
             return false;
         }
-        // LyShine works in linear light and converts at the end, so the format has to say these are sRGB values.
+        // Draw2d writes what it reads straight to the screen. With an _SRGB format every colour would come out too dark.
         // A new image each time leaves the one that the GPU may still be reading alone. The panels send only changes.
         auto image = AZ::RPI::StreamingImage::CreateFromCpuData(*images->GetSystemStreamingPool(), AZ::RHI::ImageDimension::Image2D,
-            AZ::RHI::Size(width, height, 1), AZ::RHI::Format::R8G8B8A8_UNORM_SRGB, pixels, static_cast<size_t>(width) * height * 4);
+            AZ::RHI::Size(width, height, 1), AZ::RHI::Format::R8G8B8A8_UNORM, pixels, static_cast<size_t>(width) * height * 4);
         if (!image)
         {
             return false;

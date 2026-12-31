@@ -26,7 +26,7 @@ internal sealed class ExposedMember
 
     public static IEnumerable<ExposedMember> All(Type type)
     {
-        for (var t = type; t is not null && t != typeof(Behaviour); t = t.BaseType)
+        for (var t = type; t is not null; t = t.BaseType)
         {
             const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
             foreach (var member in t.GetMembers(flags))

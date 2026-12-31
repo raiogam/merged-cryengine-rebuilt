@@ -11,6 +11,7 @@ public abstract class Behaviour
     internal ulong InstanceId;
     internal bool Started;
     internal bool Active;
+    internal bool WantsEnabled = true;
     internal bool Faulted;
 
     public Entity Entity { get; internal set; }
@@ -18,10 +19,16 @@ public abstract class Behaviour
     /// <summary>False after the script or its entity was destroyed.</summary>
     public bool IsAlive => InstanceId != 0;
 
+    /// <summary>Can be set like any other property in the Inspector, so a script can start switched off.</summary>
+    [Exposed]
     public bool Enabled
     {
-        get => Active;
-        set => ScriptRuntime.SetEnabled(InstanceId, value);
+        get => WantsEnabled;
+        set
+        {
+            WantsEnabled = value;
+            ScriptRuntime.SetEnabled(InstanceId, value);
+        }
     }
 
     // For engine-side base classes, so a script that forgets base.OnEnabled() still works.

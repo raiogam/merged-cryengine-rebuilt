@@ -112,10 +112,15 @@ FILES['OpenCryBridge/Code/Include/OpenCryBridge/BridgeAbi.h'] = '''
 extern "C" {
 #endif
 
-#define OCB_ABI_VERSION 2u
+#define OCB_ABI_VERSION 3u
 
 typedef uint64_t OcbEntity;   /* AZ::EntityId value; 0 is "none" */
 typedef uint64_t OcbInstance; /* managed behaviour handle; 0 is "none" */
+
+/* What panels take from the game, for capture_input. */
+#define OCB_CAPTURE_CURSOR 1   /* shows the cursor, and mouse movement no longer turns the player */
+#define OCB_CAPTURE_MOUSE 2    /* the cursor is over a panel, which gets the buttons and the wheel */
+#define OCB_CAPTURE_KEYBOARD 4 /* a panel has the keyboard, for example a text field */
 
 typedef struct OcbVec3
 {
@@ -199,7 +204,7 @@ typedef struct OcbHostApi
     int32_t (*get_screen)(void* context, OcbScreen* out);
     /* Shows an RGBA image with straight alpha over the game until the next call. null hides it. */
     int32_t (*show_overlay)(void* context, const uint8_t* pixels, int32_t width, int32_t height);
-    void (*show_cursor)(void* context, int32_t visible);
+    void (*capture_input)(void* context, int32_t flags); /* OCB_CAPTURE_ flags. get_input leaves out what they take. */
 } OcbHostApi;
 
 /* Filled in by the managed runtime. */
@@ -2367,7 +2372,9 @@ FILES['OpenCryBridge/Code/Source/Clients/SystemComponent.cpp'] = '''
 #include <AzCore/Math/Transform.h>
 #include <AzCore/Serialization/SerializeContext.h>
 #include <AzCore/Settings/SettingsRegistry.h>
+#include <AzFramework/Input/Buses/Requests/InputTextEntryRequestBus.h>
 #include <AzFramework/Input/Channels/InputChannel.h>
+#include <AzFramework/Input/Devices/Keyboard/InputDeviceKeyboard.h>
 #include <AzFramework/Input/Devices/Mouse/InputDeviceMouse.h>
 #include <AzFramework/Physics/Common/PhysicsSceneQueries.h>
 #include <AzFramework/Physics/PhysicsScene.h>
@@ -2544,8 +2551,8 @@ namespace OpenCryBridge
     AZ_COMPONENT_IMPL(SystemComponent, "OpenCryBridgeSystemComponent", SystemComponentTypeId);
 
     SystemComponent::SystemComponent()
-        : InputChannelEventListener(false)
-        , InputTextEventListener(false)
+        : InputChannelEventListener(InputChannelEventListener::GetPriorityUI(), false) // like LyShine, before the game
+        , InputTextEventListener(InputTextEventListener::GetPriorityUI(), false)
         , m_physicsStep(
               [this](AzPhysics::SceneHandle, float step)
               {
@@ -2644,7 +2651,7 @@ namespace OpenCryBridge
         {
             const auto& input = static_cast<SystemComponent*>(self)->m_input;
             const auto found = input.find(channel);
-            return found != input.end() ? found->second : 0.0f;
+            return found == input.end() ? 0.0f : found->second.m_value != 0.0f ? found->second.m_value : found->second.m_new;
         };
         api.entity_create = &World::CreateEntity;
         api.entity_destroy = &World::DestroyEntity;
@@ -2674,9 +2681,9 @@ namespace OpenCryBridge
             Overlay* overlay = OverlayInterface::Get();
             return overlay && overlay->Show(pixels, width, height) ? 1 : 0;
         };
-        api.show_cursor = [](void* self, int32_t visible)
+        api.capture_input = [](void* self, int32_t flags)
         {
-            static_cast<SystemComponent*>(self)->ShowCursor(visible != 0);
+            static_cast<SystemComponent*>(self)->CaptureInput(flags);
         };
         return api;
     }
@@ -2705,17 +2712,19 @@ namespace OpenCryBridge
         InputChannelEventListener::Connect();
         InputTextEventListener::Connect();
         AZ::TickBus::Handler::BusConnect();
+        AzFramework::GameEntityContextEventBus::Handler::BusConnect();
     }
 
     void SystemComponent::Deactivate()
     {
+        AzFramework::GameEntityContextEventBus::Handler::BusDisconnect();
         AZ::TickBus::Handler::BusDisconnect();
         InputTextEventListener::Disconnect();
         InputChannelEventListener::Disconnect();
         m_physicsStep.Disconnect();
         m_input.clear();
         m_host.Stop();
-        ShowCursor(false);
+        CaptureInput(0);
         m_cry.Disconnect();
     }
 
@@ -2750,6 +2759,15 @@ namespace OpenCryBridge
         }
         m_time += deltaTime;
         m_host.Api().tick(m_time, deltaTime);
+        for (auto& [name, input] : m_input)
+        {
+            input.m_new = 0.0f;
+        }
+    }
+
+    void SystemComponent::OnPreGameEntitiesStarted()
+    {
+        m_time = 0.0; // every level, and every run in the Editor, starts from zero
     }
 
     int SystemComponent::GetTickOrder()
@@ -2759,19 +2777,51 @@ namespace OpenCryBridge
 
     bool SystemComponent::OnInputChannelEventFiltered(const AzFramework::InputChannel& channel)
     {
-        const char* name = channel.GetInputChannelId().GetName();
-        const float value = channel.IsStateEnded() ? 0.0f : channel.GetValue();
-        m_input[name] = value;
-        // Panels need every press in order. A held key repeats its state each frame, and only the wheel needs that.
-        const bool wheel = channel.GetInputChannelId() == AzFramework::InputDeviceMouse::Movement::Z;
-        const bool moved = channel.GetInputChannelId() == AzFramework::InputDeviceMouse::Movement::X ||
-            channel.GetInputChannelId() == AzFramework::InputDeviceMouse::Movement::Y ||
-            channel.GetInputChannelId() == AzFramework::InputDeviceMouse::SystemCursorPosition;
-        if (m_host.IsRunning() && !moved && (wheel ? value != 0.0f : channel.IsStateBegan() || channel.IsStateEnded()))
+        using AzFramework::InputDeviceMouse;
+        const AzFramework::InputChannelId& id = channel.GetInputChannelId();
+        const bool wheel = id == InputDeviceMouse::Movement::Z;
+        const bool moved = id == InputDeviceMouse::Movement::X || id == InputDeviceMouse::Movement::Y ||
+            id == InputDeviceMouse::SystemCursorPosition;
+        const bool began = channel.IsStateBegan();
+        const bool ended = channel.IsStateEnded();
+        const float value = ended ? 0.0f : channel.GetValue();
+
+        // s&box's rule: a key or button belongs to whoever has it when it goes down, until it comes up. So typing in a panel
+        // moves no player and the click that closes a menu fires no gun, in scripts and in O3DE's own components.
+        Input& input = m_input[id.GetName()];
+        if (began || wheel || moved)
         {
-            m_host.Api().input_event(name, value);
+            input.m_taken = IsCaptured(channel);
         }
-        return false; // scripts observe input and never take it from others
+        input.m_value = input.m_taken ? 0.0f : value;
+        if (began)
+        {
+            input.m_new = input.m_value;
+        }
+        // Panels need every press in order. A held key repeats its state each frame, and only the wheel needs that.
+        if (m_host.IsRunning() && !moved && (wheel ? value != 0.0f : began || ended))
+        {
+            m_host.Api().input_event(id.GetName(), value);
+        }
+        return input.m_taken && !ended; // a release is for everyone, so nothing stays pressed
+    }
+
+    bool SystemComponent::IsCaptured(const AzFramework::InputChannel& channel) const
+    {
+        using namespace AzFramework;
+        const InputDeviceId device = channel.GetInputDevice().GetInputDeviceId();
+        const InputChannelId& id = channel.GetInputChannelId();
+        int32_t flag = 0;
+        if (InputDeviceKeyboard::IsKeyboardDevice(device))
+        {
+            flag = OCB_CAPTURE_KEYBOARD;
+        }
+        else if (InputDeviceMouse::IsMouseDevice(device) && id != InputDeviceMouse::SystemCursorPosition)
+        {
+            const bool movement = id == InputDeviceMouse::Movement::X || id == InputDeviceMouse::Movement::Y;
+            flag = movement ? OCB_CAPTURE_CURSOR : OCB_CAPTURE_MOUSE;
+        }
+        return (m_captured & flag) != 0;
     }
 
     bool SystemComponent::OnInputTextEventFiltered(const AZStd::string& textUTF8)
@@ -2780,7 +2830,23 @@ namespace OpenCryBridge
         {
             m_host.Api().text_input(textUTF8.c_str());
         }
-        return false;
+        return (m_captured & OCB_CAPTURE_KEYBOARD) != 0;
+    }
+
+    void SystemComponent::CaptureInput(int32_t flags)
+    {
+        using namespace AzFramework;
+        ShowCursor((flags & OCB_CAPTURE_CURSOR) != 0);
+        // This opens the keyboard on the screen of a phone. Elsewhere typed text arrives anyway, unless O3DE was built otherwise.
+        if ((flags & ~m_captured) & OCB_CAPTURE_KEYBOARD)
+        {
+            InputTextEntryRequestBus::Broadcast(&InputTextEntryRequests::TextEntryStart, InputTextEntryRequests::VirtualKeyboardOptions());
+        }
+        else if ((m_captured & ~flags) & OCB_CAPTURE_KEYBOARD)
+        {
+            InputTextEntryRequestBus::Broadcast(&InputTextEntryRequests::TextEntryStop);
+        }
+        m_captured = flags;
     }
 
     void SystemComponent::ShowCursor(bool visible)
@@ -2868,6 +2934,7 @@ FILES['OpenCryBridge/Code/Source/Clients/SystemComponent.h'] = '''
 #include <AzCore/Component/Component.h>
 #include <AzCore/Component/TickBus.h>
 #include <AzCore/std/containers/unordered_map.h>
+#include <AzFramework/Entity/GameEntityContextBus.h>
 #include <AzFramework/Input/Buses/Requests/InputSystemCursorRequestBus.h>
 #include <AzFramework/Input/Events/InputChannelEventListener.h>
 #include <AzFramework/Input/Events/InputTextEventListener.h>
@@ -2880,6 +2947,7 @@ namespace OpenCryBridge
         : public AZ::Component
         , public Interface::Registrar
         , private AZ::TickBus::Handler
+        , private AzFramework::GameEntityContextEventBus::Handler
         , private AzFramework::InputChannelEventListener
         , private AzFramework::InputTextEventListener
     {
@@ -2905,18 +2973,30 @@ namespace OpenCryBridge
         void Deactivate() override;
         void OnTick(float deltaTime, AZ::ScriptTimePoint time) override;
         int GetTickOrder() override;
+        void OnPreGameEntitiesStarted() override;
         bool OnInputChannelEventFiltered(const AzFramework::InputChannel& channel) override;
         bool OnInputTextEventFiltered(const AZStd::string& textUTF8) override;
+        void CaptureInput(int32_t flags);
+        bool IsCaptured(const AzFramework::InputChannel& channel) const;
         void ShowCursor(bool visible);
 
         void ConnectPhysics();
         OcbHostApi MakeHostApi();
 
+        //! What scripts may know of an input channel.
+        struct Input
+        {
+            float m_value = 0.0f;
+            float m_new = 0.0f; //!< pressed since the last tick, so a key that goes down and up between two frames still counts
+            bool m_taken = false; //!< went down in a panel, so nobody else hears of it before it comes up
+        };
+
         DotNetHost m_host;
         CryServices m_cry;
-        AZStd::unordered_map<AZStd::string, float> m_input;
+        AZStd::unordered_map<AZStd::string, Input> m_input;
         AzPhysics::SceneEvents::OnSceneSimulationStartHandler m_physicsStep;
         AZStd::optional<AzFramework::SystemCursorState> m_gameCursor; //!< set while C# shows the cursor
+        int32_t m_captured = 0; //!< OCB_CAPTURE_ flags
         double m_time = 0.0;
         float m_unsimulated = 0.0f;
     };
@@ -2927,9 +3007,9 @@ FILES['OpenCryBridge/Code/Source/Cry/CryServices.cpp'] = '''
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 #include "CryServices.h"
 
-#include <AzCore/Console/IConsole.h>
 #include <AzCore/Debug/Trace.h>
 #include <AzCore/Interface/Interface.h>
+#include <AzCore/std/algorithm.h>
 
 #include <IConsole.h>
 #include <ILog.h>
@@ -2939,17 +3019,30 @@ namespace OpenCryBridge
 {
     namespace
     {
-        // CryEngine console commands are plain functions without a user pointer.
         AZStd::function<void(const char*)> g_commandHandler;
 
-        void RunCommand(IConsoleCmdArgs* arguments)
+        //! The console hands over the words. The C# side wants the line, because it knows about quotes.
+        void RunCommand(AZStd::string& name, const AZ::ConsoleCommandContainer& words)
         {
+            AZStd::string line = name;
+            for (const AZStd::string_view word : words)
+            {
+                line += ' ';
+                line += word;
+            }
             if (g_commandHandler)
             {
-                g_commandHandler(arguments->GetCommandLine());
+                g_commandHandler(line.c_str());
             }
         }
     } // namespace
+
+    CryServices::Command::Command(const char* name, const char* help)
+        : m_name(name)
+        , m_help(help)
+        , m_functor(m_name.c_str(), m_help.c_str(), AZ::ConsoleFunctorFlags::DontReplicate, AZ::TypeId::CreateNull(), m_name, &RunCommand)
+    {
+    }
 
     void CryServices::Connect()
     {
@@ -2963,9 +3056,9 @@ namespace OpenCryBridge
         CrySystemEventBus::Handler::BusDisconnect();
         if (::IConsole* console = m_system ? m_system->GetIConsole() : nullptr)
         {
-            for (const auto& [name, help] : m_commands)
+            for (const auto& command : m_commands)
             {
-                console->RemoveCommand(name.c_str());
+                console->RemoveCommand(command->m_name.c_str());
             }
         }
         m_commands.clear();
@@ -2981,36 +3074,23 @@ namespace OpenCryBridge
     bool CryServices::AddCommand(const char* name, const char* help)
     {
         // Scripts add their commands again after every reload.
-        if (m_commands.contains(name))
+        if (AZStd::any_of(m_commands.begin(), m_commands.end(), [name](const auto& command) { return command->m_name == name; }))
         {
             return true;
         }
-        if (m_system && !Register(name, help))
+        auto* console = AZ::Interface<AZ::IConsole>::Get();
+        if (console && console->HasCommand(name, AZ::ConsoleFunctorFlags::Null))
         {
+            AZ_Warning("C#", false, "The console command '%s' is taken, so the C# one was not added.", name);
             return false;
         }
-        m_commands.emplace(name, help);
+        m_commands.push_back(AZStd::make_unique<Command>(name, help));
         return true;
-    }
-
-    bool CryServices::Register(const AZStd::string& name, const AZStd::string& help) const
-    {
-        ::IConsole* console = m_system->GetIConsole();
-        if (console && !console->GetCVar(name.c_str()) && console->AddCommand(name.c_str(), &RunCommand, 0, help.c_str()))
-        {
-            return true;
-        }
-        AZ_Warning("C#", false, "The console command '%s' is taken, so the C# one was not added.", name.c_str());
-        return false;
     }
 
     void CryServices::OnCrySystemInitialized(ISystem& system, const SSystemInitParams&)
     {
         m_system = &system;
-        for (auto command = m_commands.begin(); command != m_commands.end();)
-        {
-            command = Register(command->first, command->second) ? AZStd::next(command) : m_commands.erase(command);
-        }
     }
 
     void CryServices::OnCrySystemShutdown(ISystem&)
@@ -3077,9 +3157,11 @@ FILES['OpenCryBridge/Code/Source/Cry/CryServices.h'] = '''
 
 #include <OpenCryBridge/BridgeAbi.h>
 
-#include <AzCore/std/containers/map.h>
+#include <AzCore/Console/IConsole.h>
+#include <AzCore/std/containers/vector.h>
 #include <AzCore/std/functional.h>
 #include <AzCore/std/optional.h>
+#include <AzCore/std/smart_ptr/unique_ptr.h>
 #include <AzCore/std/string/string.h>
 #include <CrySystemBus.h>
 
@@ -3091,6 +3173,10 @@ namespace OpenCryBridge
     class CryServices : private CrySystemEventBus::Handler
     {
     public:
+        CryServices() = default;
+        CryServices(const CryServices&) = delete;
+        CryServices& operator=(const CryServices&) = delete;
+
         void Connect();
         void Disconnect();
 
@@ -3098,8 +3184,9 @@ namespace OpenCryBridge
         bool Execute(const char* command) const;
         AZStd::optional<AZStd::string> GetVariable(const char* name) const;
 
-        //! Adds a console command that is sent to the handler as a whole line. Before CrySystem is up it
-        //! is remembered. False when the name belongs to someone else.
+        //! Adds a console command that is sent to the handler as a whole line. It works in both consoles of O3DE:
+        //! CryCommon's, which is the Editor's, and AzCore's, which a game opens with the key ~.
+        //! False when the name belongs to someone else.
         bool AddCommand(const char* name, const char* help);
         void SetCommandHandler(AZStd::function<void(const char* line)> handler);
 
@@ -3107,10 +3194,18 @@ namespace OpenCryBridge
         void OnCrySystemInitialized(ISystem& system, const SSystemInitParams& parameters) override;
         void OnCrySystemShutdown(ISystem& system) override;
 
-        bool Register(const AZStd::string& name, const AZStd::string& help) const;
+        //! A command of AzCore's console. CrySystem copies those to CryCommon's console by itself.
+        struct Command
+        {
+            Command(const char* name, const char* help);
+
+            AZStd::string m_name;
+            AZStd::string m_help;
+            AZ::ConsoleFunctor<AZStd::string, false> m_functor; // points to the two above, so a command never moves
+        };
 
         ISystem* m_system = nullptr;
-        AZStd::map<AZStd::string, AZStd::string> m_commands; // name to help
+        AZStd::vector<AZStd::unique_ptr<Command>> m_commands;
     };
 } // namespace OpenCryBridge
 '''
@@ -3122,6 +3217,7 @@ FILES['OpenCryBridge/Code/Source/Host/DotNetHost.cpp'] = '''
 #include <array>
 #include <cstdio>
 #include <cstdlib>
+#include <sstream>
 #include <vector>
 
 #if defined(_WIN32)
@@ -3150,6 +3246,7 @@ namespace OpenCryBridge
         // The documented hostfxr entry points: https://learn.microsoft.com/dotnet/core/tutorials/netcore-hosting
         using InitializeFn = int32_t(OCB_CALL*)(const Char* runtimeConfig, const void* parameters, void** context);
         using GetDelegateFn = int32_t(OCB_CALL*)(void* context, int32_t type, void** function);
+        using GetPropertyFn = int32_t(OCB_CALL*)(void* context, const Char* name, const Char** value);
         using CloseFn = int32_t(OCB_CALL*)(void* context);
 #if defined(_WIN32)
         using LoadAssemblyFn = int(__stdcall*)(const Char*, const Char*, const Char*, const Char*, void*, void**);
@@ -3213,6 +3310,27 @@ namespace OpenCryBridge
             char buffer[16];
             std::snprintf(buffer, sizeof(buffer), "0x%08x", static_cast<unsigned>(code));
             return buffer;
+        }
+
+        //! O3DE's libraries and Qt export the OpenSSL and Brotli built into them. On Linux those take the place of the system's
+        //! inside .NET, and the Editor crashes when C# computes its first hash. Opening .NET's own libraries before it does, with
+        //! their own dependencies ahead of everything else, keeps the two apart.
+        void KeepNativeLibrariesApart([[maybe_unused]] const Char* searchDirectories)
+        {
+#if !defined(_WIN32) && defined(RTLD_DEEPBIND)
+            constexpr int mode = RTLD_LAZY | RTLD_LOCAL | RTLD_DEEPBIND;
+            // Some builds of .NET end the process when they find no OpenSSL. Leave that to the moment it is needed.
+            const bool hasOpenSsl = ::dlopen("libssl.so.3", mode) || ::dlopen("libssl.so.1.1", mode);
+            std::istringstream directories(searchDirectories ? searchDirectories : "");
+            for (std::string directory; std::getline(directories, directory, ':');)
+            {
+                ::dlopen((directory + "/libSystem.IO.Compression.Native.so").c_str(), mode);
+                if (hasOpenSsl)
+                {
+                    ::dlopen((directory + "/libSystem.Security.Cryptography.Native.OpenSsl.so").c_str(), mode);
+                }
+            }
+#endif
         }
 
         LoadAssemblyFn g_loadAssembly = nullptr; // set once: the runtime lives as long as the process
@@ -3300,8 +3418,9 @@ namespace OpenCryBridge
             void* hostfxr = OpenLibrary(library);
             const auto initialize = hostfxr ? Symbol<InitializeFn>(hostfxr, "hostfxr_initialize_for_runtime_config") : nullptr;
             const auto getDelegate = hostfxr ? Symbol<GetDelegateFn>(hostfxr, "hostfxr_get_runtime_delegate") : nullptr;
+            const auto getProperty = hostfxr ? Symbol<GetPropertyFn>(hostfxr, "hostfxr_get_runtime_property_value") : nullptr;
             const auto close = hostfxr ? Symbol<CloseFn>(hostfxr, "hostfxr_close") : nullptr;
-            if (!initialize || !getDelegate || !close)
+            if (!initialize || !getDelegate || !getProperty || !close)
             {
                 return Fail("Could not load " + library.string());
             }
@@ -3313,6 +3432,9 @@ namespace OpenCryBridge
             {
                 return Fail("The .NET runtime did not start (" + Hex(code) + "). The installed version may be too old.");
             }
+            const Char* searchDirectories = nullptr;
+            getProperty(context, OCB_TEXT("NATIVE_DLL_SEARCH_DIRECTORIES"), &searchDirectories);
+            KeepNativeLibrariesApart(searchDirectories);
             void* function = nullptr;
             code = getDelegate(context, LoadAssemblyAndGetFunctionPointer, &function);
             close(context);
@@ -4530,7 +4652,7 @@ public struct ScreenInfo
 [StructLayout(LayoutKind.Sequential)]
 internal unsafe struct HostApi
 {
-    public const uint CurrentVersion = 2;
+    public const uint CurrentVersion = 3;
 
     public uint Version;
     public uint Size;
@@ -4566,7 +4688,7 @@ internal unsafe struct HostApi
 
     public delegate* unmanaged<void*, ScreenInfo*, int> GetScreen;
     public delegate* unmanaged<void*, byte*, int, int, int> ShowOverlay;
-    public delegate* unmanaged<void*, int, void> ShowCursor;
+    public delegate* unmanaged<void*, int, void> CaptureInput;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -4606,6 +4728,7 @@ public abstract class Behaviour
     internal ulong InstanceId;
     internal bool Started;
     internal bool Active;
+    internal bool WantsEnabled = true;
     internal bool Faulted;
 
     public Entity Entity { get; internal set; }
@@ -4613,10 +4736,16 @@ public abstract class Behaviour
     /// <summary>False after the script or its entity was destroyed.</summary>
     public bool IsAlive => InstanceId != 0;
 
+    /// <summary>Can be set like any other property in the Inspector, so a script can start switched off.</summary>
+    [Exposed]
     public bool Enabled
     {
-        get => Active;
-        set => ScriptRuntime.SetEnabled(InstanceId, value);
+        get => WantsEnabled;
+        set
+        {
+            WantsEnabled = value;
+            ScriptRuntime.SetEnabled(InstanceId, value);
+        }
     }
 
     // For engine-side base classes, so a script that forgets base.OnEnabled() still works.
@@ -4868,7 +4997,7 @@ public static unsafe class Engine
     private static bool _attached;
 
     internal static void Attach(in HostApi api) { _api = api; _attached = true; }
-    internal static void Detach() { _attached = false; InputChanged = null; TextEntered = null; KeyboardTaken = false; }
+    internal static void Detach() { _attached = false; InputChanged = null; TextEntered = null; }
 
     private static ref readonly HostApi Api
     {
@@ -4945,7 +5074,7 @@ public static unsafe class Engine
     internal static bool SetVelocity(ulong id, Vector3 value) => Api.SetVelocity(_api.Context, id, value) != 0;
     internal static bool ApplyImpulse(ulong id, Vector3 value) => Api.ApplyImpulse(_api.Context, id, value) != 0;
 
-    /// <summary>Value of an O3DE input channel, for example "keyboard_key_alphanumeric_W".</summary>
+    /// <summary>Value of an O3DE input channel, for example "keyboard_key_alphanumeric_W". Zero while a panel has it.</summary>
     public static float GetInput(string channel)
     {
         fixed (byte* text = Encode(channel)) return Api.GetInput(_api.Context, text);
@@ -4955,8 +5084,6 @@ public static unsafe class Engine
     public static event Action<string, float>? InputChanged;
     /// <summary>Typed text, after the keyboard layout and dead keys.</summary>
     public static event Action<string>? TextEntered;
-    /// <summary>Set while a text field has the keyboard, so typing does not also move the player.</summary>
-    public static bool KeyboardTaken { get; set; }
     internal static void RaiseInput(string channel, float value) => InputChanged?.Invoke(channel, value);
     internal static void RaiseText(string text) => TextEntered?.Invoke(text);
 
@@ -5016,7 +5143,8 @@ public static unsafe class Engine
         fixed (byte* input = pixels) return Api.ShowOverlay(_api.Context, input, width, height) != 0;
     }
 
-    public static void ShowCursor(bool visible) => Api.ShowCursor(_api.Context, visible ? 1 : 0);
+    /// <summary>Takes input away from the game, O3DE's own components included, until the next call.</summary>
+    public static void CaptureInput(InputCapture input) => Api.CaptureInput(_api.Context, (int)input);
 
     private static byte[] Encode(string text)
     {
@@ -5043,6 +5171,19 @@ public static unsafe class Engine
 
 public readonly record struct RayHit(Entity Entity, Vector3 Position, Vector3 Normal, float Distance);
 
+/// <summary>What panels take from the game.</summary>
+[Flags]
+public enum InputCapture
+{
+    None = 0,
+    /// <summary>Shows the cursor. Mouse movement no longer turns the player.</summary>
+    Cursor = 1,
+    /// <summary>The cursor is over a panel, which gets the buttons and the wheel.</summary>
+    Mouse = 2,
+    /// <summary>A panel has the keyboard, for example a text field.</summary>
+    Keyboard = 4,
+}
+
 public static class Log
 {
     public static void Info(object? message) => Engine.WriteLog(0, message?.ToString() ?? "null");
@@ -5065,7 +5206,7 @@ public readonly record struct Entity(ulong Id)
     /// <summary>Keeps the world transform. The default entity detaches.</summary>
     public bool SetParent(Entity parent) => Engine.SetParent(Id, parent.Id);
     /// <summary>Adds a script while the game runs. It lives as long as the entity.</summary>
-    public T AddBehaviour<T>() where T : Behaviour => (T)ScriptRuntime.Add(this, typeof(T));
+    public T AddBehaviour<T>(bool enabled = true) where T : Behaviour => (T)ScriptRuntime.Add(this, typeof(T), enabled);
 
     /// <summary>World transform, or identity when the entity is gone.</summary>
     public NativeTransform Transform
@@ -5143,7 +5284,7 @@ internal sealed class ExposedMember
 
     public static IEnumerable<ExposedMember> All(Type type)
     {
-        for (var t = type; t is not null && t != typeof(Behaviour); t = t.BaseType)
+        for (var t = type; t is not null; t = t.BaseType)
         {
             const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
             foreach (var member in t.GetMembers(flags))
@@ -5331,14 +5472,14 @@ public static class ScriptRuntime
         list.Add(behaviour);
         var id = behaviour.InstanceId;
         Run(behaviour, behaviour.OnAwake);
-        if (behaviour.IsAlive) SetEnabled(id, true);
+        if (behaviour is { IsAlive: true, WantsEnabled: true }) SetEnabled(id, true);
         return behaviour;
     }
 
-    internal static Behaviour Add(Entity entity, Type type)
+    internal static Behaviour Add(Entity entity, Type type, bool enabled)
     {
         if (!entity.IsValid) throw new InvalidOperationException("The entity does not exist.");
-        var behaviour = Create(entity, type, null);
+        var behaviour = Create(entity, type, enabled ? null : """{"Enabled":"false"}""");
         if (behaviour.IsAlive) Added.Add(behaviour.InstanceId);
         return behaviour;
     }
@@ -5379,6 +5520,7 @@ public static class ScriptRuntime
     internal static bool SetEnabled(ulong id, bool enabled)
     {
         if (!Instances.TryGetValue(id, out var behaviour)) return false;
+        behaviour.WantsEnabled = enabled;
         if (behaviour.Active == enabled) return true;
         behaviour.Active = enabled;
         if (enabled) behaviour.Faulted = false;
@@ -5933,10 +6075,12 @@ public sealed record GameObject(Entity Entity) : IValid
     /// <summary>Keeps the world transform. Null detaches.</summary>
     public void SetParent(GameObject? parent) => Entity.SetParent(parent?.Entity ?? default);
 
-    public T AddComponent<T>() where T : Component => Entity.AddBehaviour<T>();
+    public T AddComponent<T>(bool startEnabled = true) where T : Component => Entity.AddBehaviour<T>(startEnabled);
+    public T GetOrAddComponent<T>(bool startEnabled = true) where T : Component => GetComponent<T>(true) ?? AddComponent<T>(startEnabled);
 
-    public T? GetComponent<T>() where T : class => Entity.GetBehaviour<T>();
-    public IEnumerable<T> GetComponents<T>() where T : class => Entity.GetBehaviours<T>();
+    public T? GetComponent<T>(bool includeDisabled = false) where T : class => GetComponents<T>(includeDisabled).FirstOrDefault();
+    public IEnumerable<T> GetComponents<T>(bool includeDisabled = false) where T : class =>
+        Entity.GetBehaviours<T>().Where(c => includeDisabled || c is Behaviour { Enabled: true });
 
     public static GameObject Find(string name) => new(Entity.Find(name));
 }
@@ -5971,7 +6115,10 @@ public abstract class Component : Behaviour, IValid
     /// <summary>Rigid body velocity in inches per second. Zero without a rigid body.</summary>
     public Vector3 Velocity { get => Units.FromO3de(Entity.Velocity); set => Entity.SetVelocity(Units.ToO3de(value)); }
 
-    public T? GetComponent<T>() where T : class => Entity.GetBehaviour<T>();
+    public T AddComponent<T>(bool startEnabled = true) where T : Component => GameObject.AddComponent<T>(startEnabled);
+    public T GetOrAddComponent<T>(bool startEnabled = true) where T : Component => GameObject.GetOrAddComponent<T>(startEnabled);
+    public T? GetComponent<T>(bool includeDisabled = false) where T : class => GameObject.GetComponent<T>(includeDisabled);
+    public IEnumerable<T> GetComponents<T>(bool includeDisabled = false) where T : class => GameObject.GetComponents<T>(includeDisabled);
 
     /// <summary>First surface between two points, ignoring this object.</summary>
     protected TraceHit? Trace(Vector3 from, Vector3 to)
@@ -6004,11 +6151,7 @@ public static class Input
 
     public static void Bind(string action, string channel) => Actions[action] = channel;
 
-    public static bool Down(string action)
-    {
-        var channel = Actions.GetValueOrDefault(action, action);
-        return !(Engine.KeyboardTaken && channel.StartsWith("keyboard_")) && Engine.GetInput(channel) > 0.5f;
-    }
+    public static bool Down(string action) => Engine.GetInput(Actions.GetValueOrDefault(action, action)) > 0.5f;
 
     /// <summary>Movement from the four direction actions: X forward, Y left.</summary>
     public static Vector3 AnalogMove => new(Axis("forward", "backward"), Axis("left", "right"), 0);
@@ -6925,13 +7068,15 @@ internal sealed class UiHost : IUIContext, IDisposable
     private readonly Dictionary<(string, DateTime), WeakReference<Texture>> _textures = [];
     private readonly PanelPainter _painter = new();
     private readonly UISurface _surface;
-    private readonly HashSet<string> _held = [];
+    private readonly HashSet<string> _held = [], _repeating = [];
     private Assembly? _scripts;
     private string? _mounted;
     private double _painted = double.NegativeInfinity;
     private long _paintClock;
     private ulong _frame;
-    private bool _shown, _cursor;
+    private bool _shown;
+    private InputCapture _captured;
+    private Panel? _focus;
     private (double Time, Vector2 Position, int Count) _click;
 
     public TypeLibrary TypeLibrary { get; }
@@ -7031,16 +7176,12 @@ internal sealed class UiHost : IUIContext, IDisposable
         system.PostLayout();
         system.RunDeferredDeletion();
 
-        // A panel that takes clicks brings the cursor. Without one the mouse belongs to the game.
-        var clickable = _surface.Root.WantsMouseInput();
-        if (clickable != _cursor) Engine.ShowCursor(_cursor = clickable);
-        _surface.MouseInside = clickable;
-        Engine.KeyboardTaken = system.CurrentFocus is { AcceptsFocus: true } focus && focus.IsVisible;
+        Capture(system.CurrentFocus);
 
         if (!resized && now >= _painted && now - _painted < PaintInterval) return;
         var changed = _surface.Root.PaintChangedAt;
         // Carets and moving pictures change without a new layout.
-        if (!resized && changed == _paintClock && !Engine.KeyboardTaken && _shown) return;
+        if (!resized && changed == _paintClock && _focus is null && _shown) return;
         (_painted, _paintClock) = (now, changed);
         if (_surface.Root.ChildrenCount == 0)
         {
@@ -7059,6 +7200,29 @@ internal sealed class UiHost : IUIContext, IDisposable
 
     // ---- Input ---------------------------------------------------------------------------
 
+    /// <summary>
+    /// The rules of s&amp;box. A panel that takes clicks brings the cursor. A press goes to the panel under the cursor, or
+    /// to the game when there is none. Keys go to the panel that has the focus, or to the game.
+    /// </summary>
+    private void Capture(Panel? focus)
+    {
+        if (focus is not { AcceptsFocus: true, IsVisible: true, ButtonInput: not PanelInputType.Game }) focus = null;
+        if (focus != _focus)
+        {
+            // A key that is still down from before repeats, and its text is not meant for the new panel.
+            _repeating.Clear();
+            _repeating.UnionWith(_held.Where(channel => !channel.StartsWith("mouse_")));
+            _focus = focus;
+        }
+        var captured = focus is null ? InputCapture.None : InputCapture.Keyboard;
+        if (_surface.MouseInside = _surface.Root.WantsMouseInput())
+        {
+            captured |= InputCapture.Cursor;
+            if (_surface.Hovered is IPanel { WantsPointerEvents: true, ButtonInput: not PanelInputType.Game }) captured |= InputCapture.Mouse;
+        }
+        if (captured != _captured) Engine.CaptureInput(_captured = captured);
+    }
+
     private void Input(string channel, float value)
     {
         var down = value > 0;
@@ -7068,18 +7232,20 @@ internal sealed class UiHost : IUIContext, IDisposable
             return;
         }
         if (Channels.Find(channel) is not { } code) return;
-        // Releases always go through, so nothing stays pressed after the cursor went away.
         if (down ? !_held.Add(channel) : !_held.Remove(channel)) return;
+        // Releases always go through, so nothing stays pressed after the focus or the cursor went away.
         if (!channel.StartsWith("mouse_"))
         {
-            _surface.SetKey(code, down, Modifiers);
+            if (!down) _repeating.Remove(channel);
+            else if (!channel.StartsWith("keyboard_key_modifier_")) _repeating.Clear(); // only the last key repeats
+            if (!down || _focus is not null) _surface.SetKey(code, down, Modifiers);
             return;
         }
         if (down && !_surface.MouseInside) return;
         if (down)
         {
             BasePopup.CloseAll(_surface.Hovered);
-            var again = ScriptRuntime.Now - _click.Time < 0.4 && _click.Position.Distance(_surface.MousePosition) < 6;
+            var again = ScriptRuntime.Now - _click.Time is >= 0 and < 0.4 && _click.Position.Distance(_surface.MousePosition) < 6;
             _click = (ScriptRuntime.Now, _surface.MousePosition, again ? _click.Count + 1 : 1);
         }
         _surface.SetMouseButton(code, down, Modifiers, _click.Count);
@@ -7093,8 +7259,7 @@ internal sealed class UiHost : IUIContext, IDisposable
     private void Text(string text)
     {
         // Control characters arrive as keys.
-        text = string.Concat(text.Where(c => !char.IsControl(c)));
-        if (_surface.Focus is not null) _surface.TypeText(text);
+        if (_focus is not null && _repeating.Count == 0) _surface.TypeText(string.Concat(text.Where(c => !char.IsControl(c))));
     }
 
     private KeyboardModifiers Modifiers
@@ -7151,8 +7316,7 @@ internal sealed class UiHost : IUIContext, IDisposable
         Engine.InputChanged -= Input;
         Engine.TextEntered -= Text;
         Hide();
-        if (_cursor) Engine.ShowCursor(false);
-        Engine.KeyboardTaken = false;
+        if (_captured != InputCapture.None) Engine.CaptureInput(InputCapture.None);
         _surface.Dispose();
         _painter.Dispose();
         _files.Dispose();
@@ -7295,8 +7459,10 @@ navigation.Build(BBox.FromPositionAndSize(WorldPosition, 4000));  // reads stati
 var path = navigation.FindPath(WorldPosition, enemy.WorldPosition);
 DebugDraw.Path(path, Color.Yellow);
 
-[ConsoleCommand("hurt")] static void Hurt(int amount = 10) { }    // in the O3DE console, through CryCommon
+[ConsoleCommand("hurt")] static void Hurt(int amount = 10) { }    // in the Editor's console and in the game's (key ~)
 ```
+
+To start a script switched off, add the property `Enabled` with the value `false`.
 
 Only want C#? `setup.py --without-sbox` leaves the s&box libraries out. Scripts then derive from
 `Behaviour`, mark members `[Exposed]`, and use O3DE units directly.
@@ -7310,7 +7476,7 @@ people you do not trust.
 |---|---|---|
 | C interface between engine and C# | `Code/Include/OpenCryBridge/BridgeAbi.h` | works |
 | .NET host, no link-time dependency | `Code/Source/Host` | works |
-| Logging, console commands, variables through CryCommon | `Code/Source/Cry` | logging works in O3DE; the rest is checked: compiles |
+| Logging, console commands, variables through CryCommon | `Code/Source/Cry` | works in O3DE |
 | Creating entities, debug lines, collision geometry | `Code/Source/World` | works in O3DE |
 | O3DE system component and C# Script component | `Code/Source/Clients` | works in O3DE |
 | Lifecycle, properties, Roslyn builds, hot reload | `Managed/OpenCry.Managed` | works |
@@ -7320,15 +7486,19 @@ people you do not trust.
 | Showing the panels through LyShine | `../OpenCryBridgeUi` | works in O3DE |
 | Open stand-in for the closed ActionGraphs metadata | `Managed/OpenGraph.Metadata` | works; graphs do not run |
 | s&box sources, pinned commit, and their importer | `External/sbox`, `Scripts/import_sbox.py` | works |
-| s&box scene and prefab converter | `Scripts/convert_scene.py` | works; not yet opened in the Editor |
+| s&box scene and prefab converter | `Scripts/convert_scene.py` | works, its prefabs open in the Editor |
 | Header catalog, detection and installer | `Headers`, `Code/Include/OpenHeaders` | works |
 
 "Works" means covered by the tests in `Tests`, which run the real .NET runtime against a small fake
-world. "Checked" means less, see here:
+world. "Works in O3DE" means tried in O3DE itself, **on Linux only** (clang, profile, Vulkan in software):
 
-**Tried in O3DE itself, on Linux only:** a level in the game launcher (clang, profile, Vulkan in software) where scripts created and
-removed objects, hit the ground with a PhysX ray, found their way, drew debug lines and showed a Razor panel.
-**Not tried there yet:** mouse, keyboard and console commands in the launcher, the Editor, and Windows.
+- **Game launcher:** scripts created and removed objects, hit the ground with a PhysX ray, found their way and drew debug
+  lines. A Razor panel took mouse, keyboard and typed text. Commands ran from the console.
+- **Editor:** adding scripts, changing their properties with undo, saving and opening again, playing twice, changing code
+  while playing, the same panel and commands, and prefabs converted from s&box.
+
+**Not tried yet:** O3DE built on Windows. The .NET host, the C# side and the panels pass their tests as Windows programs,
+but under Wine and built with MinGW, not with Visual Studio.
 
 ### Panels
 
@@ -7341,6 +7511,26 @@ Fonts are binary files, so none are included. Put `.ttf` or `.otf` files in
 `Scripts/CSharp/fonts`. Otherwise a system font is used.
 
 As in s&box, `position: absolute` panels are painted over their siblings that have no position.
+
+Input also follows s&box. The cursor shows while a panel takes clicks, and the mouse then no longer turns the player. A click
+goes to the panel under the cursor, or to the game when there is none. While a text field is in use, keys do not reach the
+game. This holds for scripts and for O3DE's own components.
+
+### Scenes and prefabs from s&box
+
+```bash
+python3 Scripts/convert_scene.py start.scene ~/MyGame/Prefabs/Start.prefab
+```
+
+This keeps the object tree, names, transforms, what starts switched off, and your own C# components with their simple values.
+Everything else, such as models and lights, is listed in `Start.report.json`. Copy the game's C# files to
+`Scripts/CSharp` too: O3DE logs an error for each class that it does not find.
+
+### Known problems in O3DE
+
+- On Linux, O3DE misses a key that goes down and up within one frame.
+- O3DE's Python call `BuildComponentPropertyTreeEditor` crashes the Editor for components that exist only in the game, such as
+  C# Script. Use `GetComponentProperty` and `SetComponentProperty` instead.
 
 ### s&box libraries
 
@@ -7399,7 +7589,7 @@ Gem starts it, so no reports are sent.
 
 Suggested order for what comes next:
 
-1. Try the Editor, input and Windows. Fix what that shows.
+1. Build and try it on Windows with Visual Studio. Fix what that shows.
 2. Inspector: list classes and typed properties using `DescribeScripts`.
 3. Audio, animation, and spawning prefabs from C#.
 4. Networked properties over the Multiplayer Gem.
@@ -7699,9 +7889,10 @@ FILES['OpenCryBridge/Scripts/convert_scene.py'] = '''
 
     python3 Scripts/convert_scene.py start.scene Start.prefab
 
-Kept: the object tree, names, transforms, and your own C# components with their simple values.
-Built-in s&box components have no direct match here. They are listed in <output>.report.json with
-their original data, so nothing is lost silently. Only convert content that you may use.
+Kept: the object tree, names, transforms, which objects and scripts start disabled, and your own C#
+components with their simple values. Built-in s&box components have no direct match here. They are
+listed in <output>.report.json with their original data, so nothing is lost silently. Only convert
+content that you may use.
 """
 import argparse
 import hashlib
@@ -7719,6 +7910,8 @@ EDITOR_COMPONENTS = (
 )
 BOOKKEEPING = {"Flags", "OnComponentDestroy", "OnComponentDisabled", "OnComponentEnabled",
                "OnComponentFixedUpdate", "OnComponentStart", "OnComponentUpdate"}
+# From s&box's GameObjectFlags.
+EDITOR_ONLY, ABSOLUTE = 2048, 4096
 
 
 def stable_id(*parts) -> int:
@@ -7761,20 +7954,26 @@ class Converter:
     def entity_key(guid):
         return f"Entity_[{stable_id('entity', guid)}]"
 
-    def components(self, key, parent, transform=None, children=()):
+    def components(self, key, parent, transform=None, children=(), editor_only=False):
         result = {}
 
         def add(type_name, **fields):
             number = stable_id(key, type_name, str(len(result)))
             result[f"Component_[{number}]"] = {"$type": type_name, "Id": number, **fields}
 
+        fields = {}
+        if children:
+            fields["EditorEntitySortComponent"] = {"Child Entity Order": list(children)}
+        if editor_only:
+            fields["EditorOnlyEntityComponent"] = {"IsEditorOnly": True}
         for name in EDITOR_COMPONENTS:
-            add(name, **({"Child Entity Order": list(children)} if name == "EditorEntitySortComponent" and children else {}))
+            add(name, **fields.get(name, {}))
         add(TRANSFORM, **{"Parent Entity": parent}, **({"Transform Data": transform} if transform else {}))
         return result, add
 
-    def convert(self, obj, parent, path):
-        name = obj.get("Name") or "Object"
+    def convert(self, obj, parent, path, active=True):
+        source = obj.get("__Prefab")
+        name = obj.get("Name") or Path((source.get("Path") if isinstance(source, dict) else source) or "Object").stem
         path = f"{path}/{name}"
         guid = obj.get("__guid") or path
         key = self.entity_key(guid)
@@ -7790,20 +7989,26 @@ class Converter:
         }
         if max(scale) - min(scale) > 1e-4:
             self.note(path, "non-uniform scale averaged", scale)
-        if obj.get("__Prefab"):
-            self.note(path, "nested prefab instance", obj["__Prefab"])
+        if source:
+            self.note(path, "nested prefab instance", {"prefab": source, "changes": obj.get("__PrefabInstancePatch")})
+        if obj.get("Tags"):
+            self.note(path, "tags", obj["Tags"])
+        flags = obj.get("Flags") or 0
+        if flags & ABSOLUTE:
+            self.note(path, "ignored the transform of its parent", None)
         if obj.get("Enabled") is False:
-            self.note(path, "object was disabled", None)
+            active = False
+            self.note(path, "starts inactive, with its children", None)
 
         self.entities[key] = None  # keep parents ahead of children
-        children = [self.convert(child, key, path) for child in obj.get("Children") or []]
-        components, add = self.components(key, parent, transform, children)
+        children = [self.convert(child, key, path, active) for child in obj.get("Children") or []]
+        components, add = self.components(key, parent, transform, children, bool(flags & EDITOR_ONLY))
         for component in obj.get("Components") or []:
             kind = component.get("__type", "")
             if not kind or kind.startswith(("Sandbox.", "Editor.")):
                 self.note(path, f"component {kind or 'without a type'}", component)
                 continue
-            values = {}
+            values = {"Enabled": "false"} if component.get("__enabled") is False else {}
             for field, value in component.items():
                 if field.startswith("__") or field in BOOKKEEPING or value is None:
                     continue
@@ -7813,7 +8018,7 @@ class Converter:
                     self.note(path, f"{kind}.{field}", value)
             # The Editor stores runtime-only components inside this wrapper.
             add("GenericComponentWrapper", m_template={"$type": self.script_type, "Class": kind, "Properties": values})
-        self.entities[key] = {"Id": key, "Name": name, "Components": components}
+        self.entities[key] = {"Id": key, "Name": name, **({} if active else {"IsRuntimeActive": False}), "Components": components}
         return key
 
     def note(self, path, what, data):
@@ -8452,6 +8657,7 @@ FILES['OpenCryBridge/Tests/BridgeTests.cpp'] = '''
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <algorithm>
 #include <cstring>
 #include <fstream>
@@ -8463,6 +8669,17 @@ FILES['OpenCryBridge/Tests/BridgeTests.cpp'] = '''
 
 namespace fs = std::filesystem;
 using OpenCryBridge::DotNetHost;
+
+#if defined(__linux__)
+// Qt and O3DE export the OpenSSL built into them, which must not replace the system's inside .NET. This program does the same.
+#define OCB_FOREIGN(name) \\
+    extern "C" __attribute__((visibility("default"))) void name() { std::printf("FAIL: .NET called the program's " #name "\\n"); std::fflush(stdout); std::abort(); }
+OCB_FOREIGN(EVP_MD_CTX_new)
+OCB_FOREIGN(EVP_MD_CTX_free)
+OCB_FOREIGN(EVP_DigestInit_ex)
+OCB_FOREIGN(EVP_sha256)
+OCB_FOREIGN(BrotliDecoderCreateInstance)
+#endif
 
 static int g_failures = 0;
 #define CHECK(condition) \\
@@ -8479,7 +8696,7 @@ struct World
     std::vector<std::string> commands;
     std::vector<uint8_t> overlay;
     OcbScreen screen{};
-    int overlays = 0, cursor = 0;
+    int overlays = 0, captured = 0;
 };
 static World& W(void* context) { return *static_cast<World*>(context); }
 
@@ -8533,7 +8750,7 @@ static OcbHostApi MakeHost(World& world)
     api.get_screen = [](void* c, OcbScreen* out) { *out = W(c).screen; return W(c).screen.width > 0 ? 1 : 0; };
     api.show_overlay = [](void* c, const uint8_t* p, int32_t w, int32_t h) {
         W(c).overlay.assign(p, p + (p ? size_t(w) * h * 4 : 0)); ++W(c).overlays; return 1; };
-    api.show_cursor = [](void* c, int32_t visible) { W(c).cursor = visible; };
+    api.capture_input = [](void* c, int32_t devices) { W(c).captured = devices; };
     api.get_input = [](void* c, const char* name) { return W(c).input[name]; };
     return api;
 }
@@ -8610,8 +8827,10 @@ public class Extras : Component
         {
             var made = GameObject.Create("Made", new Transform(new Vector3(100, 0, 0)));
             made.SetParent(GameObject);
-            made.AddComponent<Extras>().Result = "child";
-            Result = made.GetComponent<Extras>().Result + " " + made.Parent.Name;
+            made.AddComponent<Extras>(false).Result = "child";
+            Result = $"{made.GetComponent<Extras>() == null} ";
+            made.GetOrAddComponent<Extras>().Enabled = true;
+            Result += made.GetComponent<Extras>().Result + " " + made.Parent.Name;
         }
         if (Text == "remove") { var made = GameObject.Find("Made"); var script = made.GetComponent<Extras>(); made.Destroy(); Result = $"{made.IsValid} {script.IsAlive}"; }
         if (Text == "path")
@@ -8792,6 +9011,15 @@ int main(int argc, char** argv)
 
     CHECK(api.set_enabled(b, 0) == 1);
     CHECK(Property(api, b, "Disables") == "1");
+
+    // A script can start switched off. It wakes up, but does not run or answer a lookup until it is switched on.
+    const OcbInstance off = api.create(3, "Probe", R"({"Enabled":"false"})");
+    api.tick(3, 0.5f);
+    CHECK(Property(api, off, "Awakes") == "1" && Property(api, off, "Starts") == "0" && Property(api, off, "Enabled") == "False");
+    CHECK(api.set_property(off, "Enabled", "true") == 1);
+    api.tick(3, 0.5f);
+    CHECK(Property(api, off, "Starts") == "1" && Property(api, off, "Updates") == "1" && Property(api, off, "Enabled") == "True");
+    api.destroy(off);
     api.destroy(b);
     api.destroy(b);
     CHECK(Property(api, b, "Version") == "<none>");
@@ -8804,7 +9032,7 @@ int main(int argc, char** argv)
     world.items[1] = { "Main", { {}, 0, 0, 0, 1, 1 } };
     const OcbInstance extras = api.create(1, "Extras", nullptr);
     const auto run = [&](const char* text) { api.set_property(extras, "Text", text); api.tick(3, 0.1f); return Property(api, extras, "Result"); };
-    CHECK(run("spawn") == "child Main");
+    CHECK(run("spawn") == "True child Main");
     CHECK(run("remove") == "False False");
     CHECK(std::count(world.commands.begin(), world.commands.end(), "spawn") == 1);
     CHECK(api.run_command("spawn \\"Big Box\\" 2 far away") == 1);
@@ -8843,20 +9071,21 @@ int main(int argc, char** argv)
     CHECK(world.overlays > 0);
     if (world.overlay.empty()) { std::printf("no picture\\n"); return 1; }
     CHECK(Near(At(world, 120, 180), { 255, 0, 0, 255 })); // inside the button
-    CHECK(At(world, 102, 102).a == 0); // its round corner
+    CHECK(At(world, 297, 197).a == 0); // its round corner, on the side that the text does not reach in any font
     CHECK(At(world, 550, 150).a == 0 && Near(At(world, 750, 150), { 0, 255, 0, 255 })); // moved by its transform
     CHECK(Near(At(world, 525, 325), { 0, 0, 255, 255 }) && At(world, 600, 325).a == 0); // clipped
     CHECK(std::abs(At(world, 600, 600).a - 128) < 4 && std::abs(At(world, 600, 600).r - 128) < 12 && At(world, 510, 600).r < 30); // half see-through
     bool text = false;
     for (int x = 100; x < 300; ++x) for (int y = 100; y < 200; ++y) text |= At(world, x, y).g > 200;
     CHECK(text);
-    CHECK(world.cursor == 1);
+    CHECK(world.captured == OCB_CAPTURE_CURSOR); // clicks beside the panels still belong to the game
 
     const int still = world.overlays;
     frames(5);
     CHECK(world.overlays == still); // nothing changed, nothing sent
 
     point(200, 150);
+    CHECK(world.captured == (OCB_CAPTURE_CURSOR | OCB_CAPTURE_MOUSE));
     press("mouse_button_left");
     CHECK(Property(api, panel, "Clicks") == "1");
     CHECK(world.overlays > still);
@@ -8864,11 +9093,20 @@ int main(int argc, char** argv)
     press("mouse_button_left");
     CHECK(Property(api, panel, "Clicks") == "1");
     point(200, 320);
+    api.text_input("a"); // no field has the keyboard
+    api.input_event("keyboard_key_alphanumeric_A", 1);
     press("mouse_button_left");
+    api.text_input("a"); // the key is down since before the click
+    frames(1);
+    api.input_event("keyboard_key_alphanumeric_A", 0);
     api.text_input("h\\xc3\\xa9y");
     frames(2);
     press("keyboard_key_edit_backspace");
     CHECK(Property(api, panel, "Typed") == "h\\xc3\\xa9");
+    CHECK(world.captured == (OCB_CAPTURE_CURSOR | OCB_CAPTURE_MOUSE | OCB_CAPTURE_KEYBOARD));
+    point(700, 700);
+    press("mouse_button_left");
+    CHECK(world.captured == OCB_CAPTURE_CURSOR); // a click elsewhere gives the keyboard back
     if (argc > 3) WritePicture(argv[3], world);
 
     Write(scripts / "Screen.razor.scss", Replace(PanelStyle, "#ff0000", "#ff00ff"));
@@ -8880,7 +9118,7 @@ int main(int argc, char** argv)
     CHECK(Near(At(world, 120, 180), { 255, 0, 255, 255 }));
     api.set_enabled(panel, 0);
     frames(3);
-    CHECK(world.overlay.empty() && world.cursor == 0);
+    CHECK(world.overlay.empty() && world.captured == 0);
     api.destroy(panel);
     for (auto& error : world.errors) std::printf("  log: %s\\n", error.c_str());
     CHECK(world.errors.empty());
@@ -8918,16 +9156,25 @@ int main(int argc, char** argv)
     frames(20);
     const auto bar = At(world, 150, 1022); // the filled part, red to orange
     CHECK(hud && bar.r > 180 && bar.b < 80 && bar.a == 255);
-    CHECK(world.cursor == 0);
+    CHECK(world.captured == 0);
     CHECK(api.run_command("hurt 30") == 1);
     frames(20);
     CHECK(Property(api, hud, "Health") == "50");
     const auto key = [&](const char* name) { world.input[name] = 1; press(name); world.input[name] = 0; frames(2); };
-    key("keyboard_key_edit_tab");
-    frames(4);
-    CHECK(world.cursor == 1);
+    for (const int open : { OCB_CAPTURE_CURSOR, 0, OCB_CAPTURE_CURSOR })
+    {
+        key("keyboard_key_edit_tab");
+        frames(4);
+        CHECK(world.captured == open);
+    }
     CHECK(Near(At(world, 960, 540 - 130), { 29, 36, 48, 255 }));
     if (argc > 4) WritePicture(argv[4], world);
+    point(900, 513);
+    press("mouse_button_left");
+    CHECK(world.captured == (OCB_CAPTURE_CURSOR | OCB_CAPTURE_MOUSE | OCB_CAPTURE_KEYBOARD));
+    point(960, 630); // Resume closes the menu with the text field still in use
+    press("mouse_button_left");
+    CHECK(world.captured == 0);
 
     host.Stop();
     CHECK(!host.IsRunning());
@@ -8953,6 +9200,7 @@ add_executable(BridgeTests BridgeTests.cpp ${GEM}/Code/Source/Host/DotNetHost.cp
 target_include_directories(BridgeTests PRIVATE ${GEM}/Code/Include)
 target_compile_features(BridgeTests PRIVATE cxx_std_17)
 target_link_libraries(BridgeTests PRIVATE ${CMAKE_DL_LIBS})
+set_target_properties(BridgeTests PROPERTIES ENABLE_EXPORTS ON) # so .NET can see the functions this program must not lend it
 add_test(NAME Bridge COMMAND BridgeTests ${GEM}/Managed/bin/runtime ${GEM}/Samples/Scripts)
 
 add_test(NAME ConvertScene COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_convert_scene.py)
@@ -9067,6 +9315,21 @@ class ConvertScene(unittest.TestCase):
         self.assertEqual([u["what"] for u in unmapped],
                          ["non-uniform scale averaged", "Door.Sounds", "component Sandbox.ModelRenderer"])
         self.assertEqual(prefab, convert_scene.convert(SCENE, "Level")[0], "conversion must be repeatable")
+
+    def test_disabled(self):
+        script = lambda name, **fields: {"__type": name, **fields}
+        prefab, unmapped = convert_scene.convert({"GameObjects": [
+            {"__guid": "a", "Name": "Off", "Enabled": False, "Tags": "player", "Children": [{"__guid": "b", "Name": "Child", "Enabled": True}]},
+            {"__guid": "c", "Name": "On", "Flags": 2048, "Components": [script("A", __enabled=False), script("B", __enabled=True)]},
+            {"__guid": "d", "__Prefab": "prefabs/box.prefab"},
+        ]}, "Level")
+        off, child, on, box = prefab["Entities"].values()
+        self.assertEqual([e.get("IsRuntimeActive", True) for e in (off, child, on, box)], [False, False, True, True])
+        self.assertEqual([component(e, "EditorOnlyEntityComponent").get("IsEditorOnly", False) for e in (off, on)], [False, True])
+        scripts = [c["m_template"] for c in on["Components"].values() if c["$type"] == "GenericComponentWrapper"]
+        self.assertEqual([(s["Class"], s["Properties"]) for s in scripts], [("A", {"Enabled": "false"}), ("B", {})])
+        self.assertEqual(box["Name"], "box")
+        self.assertEqual([u["what"] for u in unmapped], ["tags", "starts inactive, with its children", "nested prefab instance"])
 
     def test_empty_scene(self):
         self.assertEqual(convert_scene.convert({"GameObjects": None}, "x")[0]["Entities"], {})
@@ -9286,10 +9549,10 @@ namespace OpenCryBridgeUi
         {
             return false;
         }
-        // LyShine works in linear light and converts at the end, so the format has to say these are sRGB values.
+        // Draw2d writes what it reads straight to the screen. With an _SRGB format every colour would come out too dark.
         // A new image each time leaves the one that the GPU may still be reading alone. The panels send only changes.
         auto image = AZ::RPI::StreamingImage::CreateFromCpuData(*images->GetSystemStreamingPool(), AZ::RHI::ImageDimension::Image2D,
-            AZ::RHI::Size(width, height, 1), AZ::RHI::Format::R8G8B8A8_UNORM_SRGB, pixels, static_cast<size_t>(width) * height * 4);
+            AZ::RHI::Size(width, height, 1), AZ::RHI::Format::R8G8B8A8_UNORM, pixels, static_cast<size_t>(width) * height * 4);
         if (!image)
         {
             return false;
@@ -10647,9 +10910,10 @@ FILES['OpenCryCommunity/Editor/Scripts/open_cry_themes/__init__.py'] = '''
 
 A theme lasts until the Editor closes. Any other .qss file in styles/ shows up too.
 """
+import re
 from pathlib import Path
 
-from PySide6 import QtWidgets
+from PySide6 import QtCore, QtGui, QtWidgets
 
 STYLES = Path(__file__).resolve().parent / "styles"
 _original = None
@@ -10659,21 +10923,48 @@ def names():
     return sorted(path.stem for path in STYLES.glob("*.qss"))
 
 
+def _fit(theme):
+    """The themes were made for plain Qt programs. This takes out what spoils the Editor and returns the rest."""
+    theme = re.sub(r"/\\*.*?\\*/", "", theme, flags=re.S)
+    # Pictures that did not come with the theme. Without this, the arrows of the Editor vanish.
+    theme = re.sub(r"[\\w-]*image\\s*:\\s*url\\(\\s*[\\"']?(.*?)[\\"']?\\s*\\)\\s*;?",
+                   lambda found: found[0] if QtCore.QFile.exists(found[1]) else "", theme)
+
+    text = re.search(r"\\bQLabel\\s*\\{[^{}]*?(?<![\\w-])color\\s*:\\s*([^;}]*)", theme)
+    color = QtGui.QColor(text[1].strip()) if text else QtGui.QColor()
+    # Tool buttons and check boxes are the Editor's icons: arrows, eyes, locks and switches.
+    drop = "QToolButton|QCheckBox"
+    if color.isValid() and color.lightness() < 128:
+        # The icons and the names in the lists are always white. In a light theme, what is behind them stays dark.
+        drop += "|QWidget|QLabel|QToolBar|QStatusBar"
+    elif text:
+        # What has no colour of its own is written in the one of the labels.
+        theme = re.sub(r"(\\bQWidget\\s*\\{[^{}]*)\\}", rf"\\1; color: {text[1]} }}", theme, count=1)
+    theme = re.sub(rf"[^{{}}]*\\b({drop})\\b[^{{}}]*\\{{[^{{}}]*\\}}", "", theme)
+    return theme + "\\nQToolButton, QCheckBox { background-color: transparent }"
+
+
+def _show(sheet):
+    app = QtWidgets.QApplication.instance()
+    app.setStyleSheet(sheet)
+    # The cards in the Inspector do not notice by themselves that their rows now have another height.
+    QtCore.QTimer.singleShot(100, lambda: [widget.updateGeometry() for widget in app.allWidgets()])
+
+
 def apply(name):
     """The theme goes after O3DE's own style, so that what it does not mention keeps its look."""
     global _original
     if name not in names():
         raise ValueError(f"No theme '{name}'. There are: {', '.join(names())}")
-    app = QtWidgets.QApplication.instance()
     if _original is None:
-        _original = app.styleSheet()
-    app.setStyleSheet(_original + "\\n" + (STYLES / f"{name}.qss").read_text(encoding="utf-8"))
+        _original = QtWidgets.QApplication.instance().styleSheet()
+    _show(_original + "\\n" + _fit((STYLES / f"{name}.qss").read_text(encoding="utf-8")))
 
 
 def reset():
     global _original
     if _original is not None:
-        QtWidgets.QApplication.instance().setStyleSheet(_original)
+        _show(_original)
         _original = None
 
 
@@ -13910,7 +14201,9 @@ that has one. No pipeline file changes. The effect limits colors to 0 to 1, so i
 
 On a test picture the ported shader gives the same pixels as the original without CryEngine's voxel lighting. The default
 edge threshold is lower, because the original one draws hardly any outlines: set `r_comicsEdgeThreshold 0.6` for that look.
-The effect works in O3DE's game launcher on Linux. The themes are **not tried in the Editor yet**.
+Tried on Linux: the effect in O3DE's game launcher and in the Editor, and the themes in the Editor. Tool buttons and check
+boxes keep O3DE's look, because the themes would hide their icons. Medize is a light theme, but O3DE's icons are white, so
+its panels stay dark.
 
 ## What was left out, and why
 

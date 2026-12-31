@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 #include "CryServices.h"
 
-#include <AzCore/Console/IConsole.h>
 #include <AzCore/Debug/Trace.h>
 #include <AzCore/Interface/Interface.h>
+#include <AzCore/std/algorithm.h>
 
 #include <IConsole.h>
 #include <ILog.h>
@@ -13,17 +13,30 @@ namespace OpenCryBridge
 {
     namespace
     {
-        // CryEngine console commands are plain functions without a user pointer.
         AZStd::function<void(const char*)> g_commandHandler;
 
-        void RunCommand(IConsoleCmdArgs* arguments)
+        //! The console hands over the words. The C# side wants the line, because it knows about quotes.
+        void RunCommand(AZStd::string& name, const AZ::ConsoleCommandContainer& words)
         {
+            AZStd::string line = name;
+            for (const AZStd::string_view word : words)
+            {
+                line += ' ';
+                line += word;
+            }
             if (g_commandHandler)
             {
-                g_commandHandler(arguments->GetCommandLine());
+                g_commandHandler(line.c_str());
             }
         }
     } // namespace
+
+    CryServices::Command::Command(const char* name, const char* help)
+        : m_name(name)
+        , m_help(help)
+        , m_functor(m_name.c_str(), m_help.c_str(), AZ::ConsoleFunctorFlags::DontReplicate, AZ::TypeId::CreateNull(), m_name, &RunCommand)
+    {
+    }
 
     void CryServices::Connect()
     {
@@ -37,9 +50,9 @@ namespace OpenCryBridge
         CrySystemEventBus::Handler::BusDisconnect();
         if (::IConsole* console = m_system ? m_system->GetIConsole() : nullptr)
         {
-            for (const auto& [name, help] : m_commands)
+            for (const auto& command : m_commands)
             {
-                console->RemoveCommand(name.c_str());
+                console->RemoveCommand(command->m_name.c_str());
             }
         }
         m_commands.clear();
@@ -55,36 +68,23 @@ namespace OpenCryBridge
     bool CryServices::AddCommand(const char* name, const char* help)
     {
         // Scripts add their commands again after every reload.
-        if (m_commands.contains(name))
+        if (AZStd::any_of(m_commands.begin(), m_commands.end(), [name](const auto& command) { return command->m_name == name; }))
         {
             return true;
         }
-        if (m_system && !Register(name, help))
+        auto* console = AZ::Interface<AZ::IConsole>::Get();
+        if (console && console->HasCommand(name, AZ::ConsoleFunctorFlags::Null))
         {
+            AZ_Warning("C#", false, "The console command '%s' is taken, so the C# one was not added.", name);
             return false;
         }
-        m_commands.emplace(name, help);
+        m_commands.push_back(AZStd::make_unique<Command>(name, help));
         return true;
-    }
-
-    bool CryServices::Register(const AZStd::string& name, const AZStd::string& help) const
-    {
-        ::IConsole* console = m_system->GetIConsole();
-        if (console && !console->GetCVar(name.c_str()) && console->AddCommand(name.c_str(), &RunCommand, 0, help.c_str()))
-        {
-            return true;
-        }
-        AZ_Warning("C#", false, "The console command '%s' is taken, so the C# one was not added.", name.c_str());
-        return false;
     }
 
     void CryServices::OnCrySystemInitialized(ISystem& system, const SSystemInitParams&)
     {
         m_system = &system;
-        for (auto command = m_commands.begin(); command != m_commands.end();)
-        {
-            command = Register(command->first, command->second) ? AZStd::next(command) : m_commands.erase(command);
-        }
     }
 
     void CryServices::OnCrySystemShutdown(ISystem&)

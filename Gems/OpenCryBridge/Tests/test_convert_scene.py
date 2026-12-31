@@ -63,6 +63,21 @@ class ConvertScene(unittest.TestCase):
                          ["non-uniform scale averaged", "Door.Sounds", "component Sandbox.ModelRenderer"])
         self.assertEqual(prefab, convert_scene.convert(SCENE, "Level")[0], "conversion must be repeatable")
 
+    def test_disabled(self):
+        script = lambda name, **fields: {"__type": name, **fields}
+        prefab, unmapped = convert_scene.convert({"GameObjects": [
+            {"__guid": "a", "Name": "Off", "Enabled": False, "Tags": "player", "Children": [{"__guid": "b", "Name": "Child", "Enabled": True}]},
+            {"__guid": "c", "Name": "On", "Flags": 2048, "Components": [script("A", __enabled=False), script("B", __enabled=True)]},
+            {"__guid": "d", "__Prefab": "prefabs/box.prefab"},
+        ]}, "Level")
+        off, child, on, box = prefab["Entities"].values()
+        self.assertEqual([e.get("IsRuntimeActive", True) for e in (off, child, on, box)], [False, False, True, True])
+        self.assertEqual([component(e, "EditorOnlyEntityComponent").get("IsEditorOnly", False) for e in (off, on)], [False, True])
+        scripts = [c["m_template"] for c in on["Components"].values() if c["$type"] == "GenericComponentWrapper"]
+        self.assertEqual([(s["Class"], s["Properties"]) for s in scripts], [("A", {"Enabled": "false"}), ("B", {})])
+        self.assertEqual(box["Name"], "box")
+        self.assertEqual([u["what"] for u in unmapped], ["tags", "starts inactive, with its children", "nested prefab instance"])
+
     def test_empty_scene(self):
         self.assertEqual(convert_scene.convert({"GameObjects": None}, "x")[0]["Entities"], {})
 

@@ -4,9 +4,10 @@
 
     python3 Scripts/convert_scene.py start.scene Start.prefab
 
-Kept: the object tree, names, transforms, and your own C# components with their simple values.
-Built-in s&box components have no direct match here. They are listed in <output>.report.json with
-their original data, so nothing is lost silently. Only convert content that you may use.
+Kept: the object tree, names, transforms, which objects and scripts start disabled, and your own C#
+components with their simple values. Built-in s&box components have no direct match here. They are
+listed in <output>.report.json with their original data, so nothing is lost silently. Only convert
+content that you may use.
 """
 import argparse
 import hashlib
@@ -24,6 +25,8 @@ EDITOR_COMPONENTS = (
 )
 BOOKKEEPING = {"Flags", "OnComponentDestroy", "OnComponentDisabled", "OnComponentEnabled",
                "OnComponentFixedUpdate", "OnComponentStart", "OnComponentUpdate"}
+# From s&box's GameObjectFlags.
+EDITOR_ONLY, ABSOLUTE = 2048, 4096
 
 
 def stable_id(*parts) -> int:
@@ -66,20 +69,26 @@ class Converter:
     def entity_key(guid):
         return f"Entity_[{stable_id('entity', guid)}]"
 
-    def components(self, key, parent, transform=None, children=()):
+    def components(self, key, parent, transform=None, children=(), editor_only=False):
         result = {}
 
         def add(type_name, **fields):
             number = stable_id(key, type_name, str(len(result)))
             result[f"Component_[{number}]"] = {"$type": type_name, "Id": number, **fields}
 
+        fields = {}
+        if children:
+            fields["EditorEntitySortComponent"] = {"Child Entity Order": list(children)}
+        if editor_only:
+            fields["EditorOnlyEntityComponent"] = {"IsEditorOnly": True}
         for name in EDITOR_COMPONENTS:
-            add(name, **({"Child Entity Order": list(children)} if name == "EditorEntitySortComponent" and children else {}))
+            add(name, **fields.get(name, {}))
         add(TRANSFORM, **{"Parent Entity": parent}, **({"Transform Data": transform} if transform else {}))
         return result, add
 
-    def convert(self, obj, parent, path):
-        name = obj.get("Name") or "Object"
+    def convert(self, obj, parent, path, active=True):
+        source = obj.get("__Prefab")
+        name = obj.get("Name") or Path((source.get("Path") if isinstance(source, dict) else source) or "Object").stem
         path = f"{path}/{name}"
         guid = obj.get("__guid") or path
         key = self.entity_key(guid)
@@ -95,20 +104,26 @@ class Converter:
         }
         if max(scale) - min(scale) > 1e-4:
             self.note(path, "non-uniform scale averaged", scale)
-        if obj.get("__Prefab"):
-            self.note(path, "nested prefab instance", obj["__Prefab"])
+        if source:
+            self.note(path, "nested prefab instance", {"prefab": source, "changes": obj.get("__PrefabInstancePatch")})
+        if obj.get("Tags"):
+            self.note(path, "tags", obj["Tags"])
+        flags = obj.get("Flags") or 0
+        if flags & ABSOLUTE:
+            self.note(path, "ignored the transform of its parent", None)
         if obj.get("Enabled") is False:
-            self.note(path, "object was disabled", None)
+            active = False
+            self.note(path, "starts inactive, with its children", None)
 
         self.entities[key] = None  # keep parents ahead of children
-        children = [self.convert(child, key, path) for child in obj.get("Children") or []]
-        components, add = self.components(key, parent, transform, children)
+        children = [self.convert(child, key, path, active) for child in obj.get("Children") or []]
+        components, add = self.components(key, parent, transform, children, bool(flags & EDITOR_ONLY))
         for component in obj.get("Components") or []:
             kind = component.get("__type", "")
             if not kind or kind.startswith(("Sandbox.", "Editor.")):
                 self.note(path, f"component {kind or 'without a type'}", component)
                 continue
-            values = {}
+            values = {"Enabled": "false"} if component.get("__enabled") is False else {}
             for field, value in component.items():
                 if field.startswith("__") or field in BOOKKEEPING or value is None:
                     continue
@@ -118,7 +133,7 @@ class Converter:
                     self.note(path, f"{kind}.{field}", value)
             # The Editor stores runtime-only components inside this wrapper.
             add("GenericComponentWrapper", m_template={"$type": self.script_type, "Class": kind, "Properties": values})
-        self.entities[key] = {"Id": key, "Name": name, "Components": components}
+        self.entities[key] = {"Id": key, "Name": name, **({} if active else {"IsRuntimeActive": False}), "Components": components}
         return key
 
     def note(self, path, what, data):

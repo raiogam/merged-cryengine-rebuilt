@@ -26,13 +26,15 @@ internal sealed class UiHost : IUIContext, IDisposable
     private readonly Dictionary<(string, DateTime), WeakReference<Texture>> _textures = [];
     private readonly PanelPainter _painter = new();
     private readonly UISurface _surface;
-    private readonly HashSet<string> _held = [];
+    private readonly HashSet<string> _held = [], _repeating = [];
     private Assembly? _scripts;
     private string? _mounted;
     private double _painted = double.NegativeInfinity;
     private long _paintClock;
     private ulong _frame;
-    private bool _shown, _cursor;
+    private bool _shown;
+    private InputCapture _captured;
+    private Panel? _focus;
     private (double Time, Vector2 Position, int Count) _click;
 
     public TypeLibrary TypeLibrary { get; }
@@ -132,16 +134,12 @@ internal sealed class UiHost : IUIContext, IDisposable
         system.PostLayout();
         system.RunDeferredDeletion();
 
-        // A panel that takes clicks brings the cursor. Without one the mouse belongs to the game.
-        var clickable = _surface.Root.WantsMouseInput();
-        if (clickable != _cursor) Engine.ShowCursor(_cursor = clickable);
-        _surface.MouseInside = clickable;
-        Engine.KeyboardTaken = system.CurrentFocus is { AcceptsFocus: true } focus && focus.IsVisible;
+        Capture(system.CurrentFocus);
 
         if (!resized && now >= _painted && now - _painted < PaintInterval) return;
         var changed = _surface.Root.PaintChangedAt;
         // Carets and moving pictures change without a new layout.
-        if (!resized && changed == _paintClock && !Engine.KeyboardTaken && _shown) return;
+        if (!resized && changed == _paintClock && _focus is null && _shown) return;
         (_painted, _paintClock) = (now, changed);
         if (_surface.Root.ChildrenCount == 0)
         {
@@ -160,6 +158,29 @@ internal sealed class UiHost : IUIContext, IDisposable
 
     // ---- Input ---------------------------------------------------------------------------
 
+    /// <summary>
+    /// The rules of s&amp;box. A panel that takes clicks brings the cursor. A press goes to the panel under the cursor, or
+    /// to the game when there is none. Keys go to the panel that has the focus, or to the game.
+    /// </summary>
+    private void Capture(Panel? focus)
+    {
+        if (focus is not { AcceptsFocus: true, IsVisible: true, ButtonInput: not PanelInputType.Game }) focus = null;
+        if (focus != _focus)
+        {
+            // A key that is still down from before repeats, and its text is not meant for the new panel.
+            _repeating.Clear();
+            _repeating.UnionWith(_held.Where(channel => !channel.StartsWith("mouse_")));
+            _focus = focus;
+        }
+        var captured = focus is null ? InputCapture.None : InputCapture.Keyboard;
+        if (_surface.MouseInside = _surface.Root.WantsMouseInput())
+        {
+            captured |= InputCapture.Cursor;
+            if (_surface.Hovered is IPanel { WantsPointerEvents: true, ButtonInput: not PanelInputType.Game }) captured |= InputCapture.Mouse;
+        }
+        if (captured != _captured) Engine.CaptureInput(_captured = captured);
+    }
+
     private void Input(string channel, float value)
     {
         var down = value > 0;
@@ -169,18 +190,20 @@ internal sealed class UiHost : IUIContext, IDisposable
             return;
         }
         if (Channels.Find(channel) is not { } code) return;
-        // Releases always go through, so nothing stays pressed after the cursor went away.
         if (down ? !_held.Add(channel) : !_held.Remove(channel)) return;
+        // Releases always go through, so nothing stays pressed after the focus or the cursor went away.
         if (!channel.StartsWith("mouse_"))
         {
-            _surface.SetKey(code, down, Modifiers);
+            if (!down) _repeating.Remove(channel);
+            else if (!channel.StartsWith("keyboard_key_modifier_")) _repeating.Clear(); // only the last key repeats
+            if (!down || _focus is not null) _surface.SetKey(code, down, Modifiers);
             return;
         }
         if (down && !_surface.MouseInside) return;
         if (down)
         {
             BasePopup.CloseAll(_surface.Hovered);
-            var again = ScriptRuntime.Now - _click.Time < 0.4 && _click.Position.Distance(_surface.MousePosition) < 6;
+            var again = ScriptRuntime.Now - _click.Time is >= 0 and < 0.4 && _click.Position.Distance(_surface.MousePosition) < 6;
             _click = (ScriptRuntime.Now, _surface.MousePosition, again ? _click.Count + 1 : 1);
         }
         _surface.SetMouseButton(code, down, Modifiers, _click.Count);
@@ -194,8 +217,7 @@ internal sealed class UiHost : IUIContext, IDisposable
     private void Text(string text)
     {
         // Control characters arrive as keys.
-        text = string.Concat(text.Where(c => !char.IsControl(c)));
-        if (_surface.Focus is not null) _surface.TypeText(text);
+        if (_focus is not null && _repeating.Count == 0) _surface.TypeText(string.Concat(text.Where(c => !char.IsControl(c))));
     }
 
     private KeyboardModifiers Modifiers
@@ -252,8 +274,7 @@ internal sealed class UiHost : IUIContext, IDisposable
         Engine.InputChanged -= Input;
         Engine.TextEntered -= Text;
         Hide();
-        if (_cursor) Engine.ShowCursor(false);
-        Engine.KeyboardTaken = false;
+        if (_captured != InputCapture.None) Engine.CaptureInput(InputCapture.None);
         _surface.Dispose();
         _painter.Dispose();
         _files.Dispose();

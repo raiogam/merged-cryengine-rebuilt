@@ -15,7 +15,9 @@ that has one. No pipeline file changes. The effect limits colors to 0 to 1, so i
 
 On a test picture the ported shader gives the same pixels as the original without CryEngine's voxel lighting. The default
 edge threshold is lower, because the original one draws hardly any outlines: set `r_comicsEdgeThreshold 0.6` for that look.
-The effect works in O3DE's game launcher on Linux. The themes are **not tried in the Editor yet**.
+Tried on Linux: the effect in O3DE's game launcher and in the Editor, and the themes in the Editor. Tool buttons and check
+boxes keep O3DE's look, because the themes would hide their icons. Medize is a light theme, but O3DE's icons are white, so
+its panels stay dark.
 
 ## What was left out, and why
 

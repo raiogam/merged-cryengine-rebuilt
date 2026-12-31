@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <algorithm>
 #include <cstring>
 #include <fstream>
@@ -17,6 +18,17 @@
 
 namespace fs = std::filesystem;
 using OpenCryBridge::DotNetHost;
+
+#if defined(__linux__)
+// Qt and O3DE export the OpenSSL built into them, which must not replace the system's inside .NET. This program does the same.
+#define OCB_FOREIGN(name) \
+    extern "C" __attribute__((visibility("default"))) void name() { std::printf("FAIL: .NET called the program's " #name "\n"); std::fflush(stdout); std::abort(); }
+OCB_FOREIGN(EVP_MD_CTX_new)
+OCB_FOREIGN(EVP_MD_CTX_free)
+OCB_FOREIGN(EVP_DigestInit_ex)
+OCB_FOREIGN(EVP_sha256)
+OCB_FOREIGN(BrotliDecoderCreateInstance)
+#endif
 
 static int g_failures = 0;
 #define CHECK(condition) \
@@ -33,7 +45,7 @@ struct World
     std::vector<std::string> commands;
     std::vector<uint8_t> overlay;
     OcbScreen screen{};
-    int overlays = 0, cursor = 0;
+    int overlays = 0, captured = 0;
 };
 static World& W(void* context) { return *static_cast<World*>(context); }
 
@@ -87,7 +99,7 @@ static OcbHostApi MakeHost(World& world)
     api.get_screen = [](void* c, OcbScreen* out) { *out = W(c).screen; return W(c).screen.width > 0 ? 1 : 0; };
     api.show_overlay = [](void* c, const uint8_t* p, int32_t w, int32_t h) {
         W(c).overlay.assign(p, p + (p ? size_t(w) * h * 4 : 0)); ++W(c).overlays; return 1; };
-    api.show_cursor = [](void* c, int32_t visible) { W(c).cursor = visible; };
+    api.capture_input = [](void* c, int32_t devices) { W(c).captured = devices; };
     api.get_input = [](void* c, const char* name) { return W(c).input[name]; };
     return api;
 }
@@ -164,8 +176,10 @@ public class Extras : Component
         {
             var made = GameObject.Create("Made", new Transform(new Vector3(100, 0, 0)));
             made.SetParent(GameObject);
-            made.AddComponent<Extras>().Result = "child";
-            Result = made.GetComponent<Extras>().Result + " " + made.Parent.Name;
+            made.AddComponent<Extras>(false).Result = "child";
+            Result = $"{made.GetComponent<Extras>() == null} ";
+            made.GetOrAddComponent<Extras>().Enabled = true;
+            Result += made.GetComponent<Extras>().Result + " " + made.Parent.Name;
         }
         if (Text == "remove") { var made = GameObject.Find("Made"); var script = made.GetComponent<Extras>(); made.Destroy(); Result = $"{made.IsValid} {script.IsAlive}"; }
         if (Text == "path")
@@ -346,6 +360,15 @@ int main(int argc, char** argv)
 
     CHECK(api.set_enabled(b, 0) == 1);
     CHECK(Property(api, b, "Disables") == "1");
+
+    // A script can start switched off. It wakes up, but does not run or answer a lookup until it is switched on.
+    const OcbInstance off = api.create(3, "Probe", R"({"Enabled":"false"})");
+    api.tick(3, 0.5f);
+    CHECK(Property(api, off, "Awakes") == "1" && Property(api, off, "Starts") == "0" && Property(api, off, "Enabled") == "False");
+    CHECK(api.set_property(off, "Enabled", "true") == 1);
+    api.tick(3, 0.5f);
+    CHECK(Property(api, off, "Starts") == "1" && Property(api, off, "Updates") == "1" && Property(api, off, "Enabled") == "True");
+    api.destroy(off);
     api.destroy(b);
     api.destroy(b);
     CHECK(Property(api, b, "Version") == "<none>");
@@ -358,7 +381,7 @@ int main(int argc, char** argv)
     world.items[1] = { "Main", { {}, 0, 0, 0, 1, 1 } };
     const OcbInstance extras = api.create(1, "Extras", nullptr);
     const auto run = [&](const char* text) { api.set_property(extras, "Text", text); api.tick(3, 0.1f); return Property(api, extras, "Result"); };
-    CHECK(run("spawn") == "child Main");
+    CHECK(run("spawn") == "True child Main");
     CHECK(run("remove") == "False False");
     CHECK(std::count(world.commands.begin(), world.commands.end(), "spawn") == 1);
     CHECK(api.run_command("spawn \"Big Box\" 2 far away") == 1);
@@ -397,20 +420,21 @@ int main(int argc, char** argv)
     CHECK(world.overlays > 0);
     if (world.overlay.empty()) { std::printf("no picture\n"); return 1; }
     CHECK(Near(At(world, 120, 180), { 255, 0, 0, 255 })); // inside the button
-    CHECK(At(world, 102, 102).a == 0); // its round corner
+    CHECK(At(world, 297, 197).a == 0); // its round corner, on the side that the text does not reach in any font
     CHECK(At(world, 550, 150).a == 0 && Near(At(world, 750, 150), { 0, 255, 0, 255 })); // moved by its transform
     CHECK(Near(At(world, 525, 325), { 0, 0, 255, 255 }) && At(world, 600, 325).a == 0); // clipped
     CHECK(std::abs(At(world, 600, 600).a - 128) < 4 && std::abs(At(world, 600, 600).r - 128) < 12 && At(world, 510, 600).r < 30); // half see-through
     bool text = false;
     for (int x = 100; x < 300; ++x) for (int y = 100; y < 200; ++y) text |= At(world, x, y).g > 200;
     CHECK(text);
-    CHECK(world.cursor == 1);
+    CHECK(world.captured == OCB_CAPTURE_CURSOR); // clicks beside the panels still belong to the game
 
     const int still = world.overlays;
     frames(5);
     CHECK(world.overlays == still); // nothing changed, nothing sent
 
     point(200, 150);
+    CHECK(world.captured == (OCB_CAPTURE_CURSOR | OCB_CAPTURE_MOUSE));
     press("mouse_button_left");
     CHECK(Property(api, panel, "Clicks") == "1");
     CHECK(world.overlays > still);
@@ -418,11 +442,20 @@ int main(int argc, char** argv)
     press("mouse_button_left");
     CHECK(Property(api, panel, "Clicks") == "1");
     point(200, 320);
+    api.text_input("a"); // no field has the keyboard
+    api.input_event("keyboard_key_alphanumeric_A", 1);
     press("mouse_button_left");
+    api.text_input("a"); // the key is down since before the click
+    frames(1);
+    api.input_event("keyboard_key_alphanumeric_A", 0);
     api.text_input("h\xc3\xa9y");
     frames(2);
     press("keyboard_key_edit_backspace");
     CHECK(Property(api, panel, "Typed") == "h\xc3\xa9");
+    CHECK(world.captured == (OCB_CAPTURE_CURSOR | OCB_CAPTURE_MOUSE | OCB_CAPTURE_KEYBOARD));
+    point(700, 700);
+    press("mouse_button_left");
+    CHECK(world.captured == OCB_CAPTURE_CURSOR); // a click elsewhere gives the keyboard back
     if (argc > 3) WritePicture(argv[3], world);
 
     Write(scripts / "Screen.razor.scss", Replace(PanelStyle, "#ff0000", "#ff00ff"));
@@ -434,7 +467,7 @@ int main(int argc, char** argv)
     CHECK(Near(At(world, 120, 180), { 255, 0, 255, 255 }));
     api.set_enabled(panel, 0);
     frames(3);
-    CHECK(world.overlay.empty() && world.cursor == 0);
+    CHECK(world.overlay.empty() && world.captured == 0);
     api.destroy(panel);
     for (auto& error : world.errors) std::printf("  log: %s\n", error.c_str());
     CHECK(world.errors.empty());
@@ -472,16 +505,25 @@ int main(int argc, char** argv)
     frames(20);
     const auto bar = At(world, 150, 1022); // the filled part, red to orange
     CHECK(hud && bar.r > 180 && bar.b < 80 && bar.a == 255);
-    CHECK(world.cursor == 0);
+    CHECK(world.captured == 0);
     CHECK(api.run_command("hurt 30") == 1);
     frames(20);
     CHECK(Property(api, hud, "Health") == "50");
     const auto key = [&](const char* name) { world.input[name] = 1; press(name); world.input[name] = 0; frames(2); };
-    key("keyboard_key_edit_tab");
-    frames(4);
-    CHECK(world.cursor == 1);
+    for (const int open : { OCB_CAPTURE_CURSOR, 0, OCB_CAPTURE_CURSOR })
+    {
+        key("keyboard_key_edit_tab");
+        frames(4);
+        CHECK(world.captured == open);
+    }
     CHECK(Near(At(world, 960, 540 - 130), { 29, 36, 48, 255 }));
     if (argc > 4) WritePicture(argv[4], world);
+    point(900, 513);
+    press("mouse_button_left");
+    CHECK(world.captured == (OCB_CAPTURE_CURSOR | OCB_CAPTURE_MOUSE | OCB_CAPTURE_KEYBOARD));
+    point(960, 630); // Resume closes the menu with the text field still in use
+    press("mouse_button_left");
+    CHECK(world.captured == 0);
 
     host.Stop();
     CHECK(!host.IsRunning());

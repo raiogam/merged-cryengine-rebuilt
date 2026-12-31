@@ -33,7 +33,7 @@ public struct ScreenInfo
 [StructLayout(LayoutKind.Sequential)]
 internal unsafe struct HostApi
 {
-    public const uint CurrentVersion = 2;
+    public const uint CurrentVersion = 3;
 
     public uint Version;
     public uint Size;
@@ -69,7 +69,7 @@ internal unsafe struct HostApi
 
     public delegate* unmanaged<void*, ScreenInfo*, int> GetScreen;
     public delegate* unmanaged<void*, byte*, int, int, int> ShowOverlay;
-    public delegate* unmanaged<void*, int, void> ShowCursor;
+    public delegate* unmanaged<void*, int, void> CaptureInput;
 }
 
 [StructLayout(LayoutKind.Sequential)]

@@ -68,10 +68,12 @@ public sealed record GameObject(Entity Entity) : IValid
     /// <summary>Keeps the world transform. Null detaches.</summary>
     public void SetParent(GameObject? parent) => Entity.SetParent(parent?.Entity ?? default);
 
-    public T AddComponent<T>() where T : Component => Entity.AddBehaviour<T>();
+    public T AddComponent<T>(bool startEnabled = true) where T : Component => Entity.AddBehaviour<T>(startEnabled);
+    public T GetOrAddComponent<T>(bool startEnabled = true) where T : Component => GetComponent<T>(true) ?? AddComponent<T>(startEnabled);
 
-    public T? GetComponent<T>() where T : class => Entity.GetBehaviour<T>();
-    public IEnumerable<T> GetComponents<T>() where T : class => Entity.GetBehaviours<T>();
+    public T? GetComponent<T>(bool includeDisabled = false) where T : class => GetComponents<T>(includeDisabled).FirstOrDefault();
+    public IEnumerable<T> GetComponents<T>(bool includeDisabled = false) where T : class =>
+        Entity.GetBehaviours<T>().Where(c => includeDisabled || c is Behaviour { Enabled: true });
 
     public static GameObject Find(string name) => new(Entity.Find(name));
 }
@@ -106,7 +108,10 @@ public abstract class Component : Behaviour, IValid
     /// <summary>Rigid body velocity in inches per second. Zero without a rigid body.</summary>
     public Vector3 Velocity { get => Units.FromO3de(Entity.Velocity); set => Entity.SetVelocity(Units.ToO3de(value)); }
 
-    public T? GetComponent<T>() where T : class => Entity.GetBehaviour<T>();
+    public T AddComponent<T>(bool startEnabled = true) where T : Component => GameObject.AddComponent<T>(startEnabled);
+    public T GetOrAddComponent<T>(bool startEnabled = true) where T : Component => GameObject.GetOrAddComponent<T>(startEnabled);
+    public T? GetComponent<T>(bool includeDisabled = false) where T : class => GameObject.GetComponent<T>(includeDisabled);
+    public IEnumerable<T> GetComponents<T>(bool includeDisabled = false) where T : class => GameObject.GetComponents<T>(includeDisabled);
 
     /// <summary>First surface between two points, ignoring this object.</summary>
     protected TraceHit? Trace(Vector3 from, Vector3 to)
@@ -139,11 +144,7 @@ public static class Input
 
     public static void Bind(string action, string channel) => Actions[action] = channel;
 
-    public static bool Down(string action)
-    {
-        var channel = Actions.GetValueOrDefault(action, action);
-        return !(Engine.KeyboardTaken && channel.StartsWith("keyboard_")) && Engine.GetInput(channel) > 0.5f;
-    }
+    public static bool Down(string action) => Engine.GetInput(Actions.GetValueOrDefault(action, action)) > 0.5f;
 
     /// <summary>Movement from the four direction actions: X forward, Y left.</summary>
     public static Vector3 AnalogMove => new(Axis("forward", "backward"), Axis("left", "right"), 0);

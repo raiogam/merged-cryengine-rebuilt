@@ -12,7 +12,7 @@ public static unsafe class Engine
     private static bool _attached;
 
     internal static void Attach(in HostApi api) { _api = api; _attached = true; }
-    internal static void Detach() { _attached = false; InputChanged = null; TextEntered = null; KeyboardTaken = false; }
+    internal static void Detach() { _attached = false; InputChanged = null; TextEntered = null; }
 
     private static ref readonly HostApi Api
     {
@@ -89,7 +89,7 @@ public static unsafe class Engine
     internal static bool SetVelocity(ulong id, Vector3 value) => Api.SetVelocity(_api.Context, id, value) != 0;
     internal static bool ApplyImpulse(ulong id, Vector3 value) => Api.ApplyImpulse(_api.Context, id, value) != 0;
 
-    /// <summary>Value of an O3DE input channel, for example "keyboard_key_alphanumeric_W".</summary>
+    /// <summary>Value of an O3DE input channel, for example "keyboard_key_alphanumeric_W". Zero while a panel has it.</summary>
     public static float GetInput(string channel)
     {
         fixed (byte* text = Encode(channel)) return Api.GetInput(_api.Context, text);
@@ -99,8 +99,6 @@ public static unsafe class Engine
     public static event Action<string, float>? InputChanged;
     /// <summary>Typed text, after the keyboard layout and dead keys.</summary>
     public static event Action<string>? TextEntered;
-    /// <summary>Set while a text field has the keyboard, so typing does not also move the player.</summary>
-    public static bool KeyboardTaken { get; set; }
     internal static void RaiseInput(string channel, float value) => InputChanged?.Invoke(channel, value);
     internal static void RaiseText(string text) => TextEntered?.Invoke(text);
 
@@ -160,7 +158,8 @@ public static unsafe class Engine
         fixed (byte* input = pixels) return Api.ShowOverlay(_api.Context, input, width, height) != 0;
     }
 
-    public static void ShowCursor(bool visible) => Api.ShowCursor(_api.Context, visible ? 1 : 0);
+    /// <summary>Takes input away from the game, O3DE's own components included, until the next call.</summary>
+    public static void CaptureInput(InputCapture input) => Api.CaptureInput(_api.Context, (int)input);
 
     private static byte[] Encode(string text)
     {
@@ -187,6 +186,19 @@ public static unsafe class Engine
 
 public readonly record struct RayHit(Entity Entity, Vector3 Position, Vector3 Normal, float Distance);
 
+/// <summary>What panels take from the game.</summary>
+[Flags]
+public enum InputCapture
+{
+    None = 0,
+    /// <summary>Shows the cursor. Mouse movement no longer turns the player.</summary>
+    Cursor = 1,
+    /// <summary>The cursor is over a panel, which gets the buttons and the wheel.</summary>
+    Mouse = 2,
+    /// <summary>A panel has the keyboard, for example a text field.</summary>
+    Keyboard = 4,
+}
+
 public static class Log
 {
     public static void Info(object? message) => Engine.WriteLog(0, message?.ToString() ?? "null");
@@ -209,7 +221,7 @@ public readonly record struct Entity(ulong Id)
     /// <summary>Keeps the world transform. The default entity detaches.</summary>
     public bool SetParent(Entity parent) => Engine.SetParent(Id, parent.Id);
     /// <summary>Adds a script while the game runs. It lives as long as the entity.</summary>
-    public T AddBehaviour<T>() where T : Behaviour => (T)ScriptRuntime.Add(this, typeof(T));
+    public T AddBehaviour<T>(bool enabled = true) where T : Behaviour => (T)ScriptRuntime.Add(this, typeof(T), enabled);
 
     /// <summary>World transform, or identity when the entity is gone.</summary>
     public NativeTransform Transform

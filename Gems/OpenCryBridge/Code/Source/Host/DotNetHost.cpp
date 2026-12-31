@@ -4,6 +4,7 @@
 #include <array>
 #include <cstdio>
 #include <cstdlib>
+#include <sstream>
 #include <vector>
 
 #if defined(_WIN32)
@@ -32,6 +33,7 @@ namespace OpenCryBridge
         // The documented hostfxr entry points: https://learn.microsoft.com/dotnet/core/tutorials/netcore-hosting
         using InitializeFn = int32_t(OCB_CALL*)(const Char* runtimeConfig, const void* parameters, void** context);
         using GetDelegateFn = int32_t(OCB_CALL*)(void* context, int32_t type, void** function);
+        using GetPropertyFn = int32_t(OCB_CALL*)(void* context, const Char* name, const Char** value);
         using CloseFn = int32_t(OCB_CALL*)(void* context);
 #if defined(_WIN32)
         using LoadAssemblyFn = int(__stdcall*)(const Char*, const Char*, const Char*, const Char*, void*, void**);
@@ -95,6 +97,27 @@ namespace OpenCryBridge
             char buffer[16];
             std::snprintf(buffer, sizeof(buffer), "0x%08x", static_cast<unsigned>(code));
             return buffer;
+        }
+
+        //! O3DE's libraries and Qt export the OpenSSL and Brotli built into them. On Linux those take the place of the system's
+        //! inside .NET, and the Editor crashes when C# computes its first hash. Opening .NET's own libraries before it does, with
+        //! their own dependencies ahead of everything else, keeps the two apart.
+        void KeepNativeLibrariesApart([[maybe_unused]] const Char* searchDirectories)
+        {
+#if !defined(_WIN32) && defined(RTLD_DEEPBIND)
+            constexpr int mode = RTLD_LAZY | RTLD_LOCAL | RTLD_DEEPBIND;
+            // Some builds of .NET end the process when they find no OpenSSL. Leave that to the moment it is needed.
+            const bool hasOpenSsl = ::dlopen("libssl.so.3", mode) || ::dlopen("libssl.so.1.1", mode);
+            std::istringstream directories(searchDirectories ? searchDirectories : "");
+            for (std::string directory; std::getline(directories, directory, ':');)
+            {
+                ::dlopen((directory + "/libSystem.IO.Compression.Native.so").c_str(), mode);
+                if (hasOpenSsl)
+                {
+                    ::dlopen((directory + "/libSystem.Security.Cryptography.Native.OpenSsl.so").c_str(), mode);
+                }
+            }
+#endif
         }
 
         LoadAssemblyFn g_loadAssembly = nullptr; // set once: the runtime lives as long as the process
@@ -182,8 +205,9 @@ namespace OpenCryBridge
             void* hostfxr = OpenLibrary(library);
             const auto initialize = hostfxr ? Symbol<InitializeFn>(hostfxr, "hostfxr_initialize_for_runtime_config") : nullptr;
             const auto getDelegate = hostfxr ? Symbol<GetDelegateFn>(hostfxr, "hostfxr_get_runtime_delegate") : nullptr;
+            const auto getProperty = hostfxr ? Symbol<GetPropertyFn>(hostfxr, "hostfxr_get_runtime_property_value") : nullptr;
             const auto close = hostfxr ? Symbol<CloseFn>(hostfxr, "hostfxr_close") : nullptr;
-            if (!initialize || !getDelegate || !close)
+            if (!initialize || !getDelegate || !getProperty || !close)
             {
                 return Fail("Could not load " + library.string());
             }
@@ -195,6 +219,9 @@ namespace OpenCryBridge
             {
                 return Fail("The .NET runtime did not start (" + Hex(code) + "). The installed version may be too old.");
             }
+            const Char* searchDirectories = nullptr;
+            getProperty(context, OCB_TEXT("NATIVE_DLL_SEARCH_DIRECTORIES"), &searchDirectories);
+            KeepNativeLibrariesApart(searchDirectories);
             void* function = nullptr;
             code = getDelegate(context, LoadAssemblyAndGetFunctionPointer, &function);
             close(context);

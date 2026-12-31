@@ -52,8 +52,10 @@ navigation.Build(BBox.FromPositionAndSize(WorldPosition, 4000));  // reads stati
 var path = navigation.FindPath(WorldPosition, enemy.WorldPosition);
 DebugDraw.Path(path, Color.Yellow);
 
-[ConsoleCommand("hurt")] static void Hurt(int amount = 10) { }    // in the O3DE console, through CryCommon
+[ConsoleCommand("hurt")] static void Hurt(int amount = 10) { }    // in the Editor's console and in the game's (key ~)
 ```
+
+To start a script switched off, add the property `Enabled` with the value `false`.
 
 Only want C#? `setup.py --without-sbox` leaves the s&box libraries out. Scripts then derive from
 `Behaviour`, mark members `[Exposed]`, and use O3DE units directly.
@@ -67,7 +69,7 @@ people you do not trust.
 |---|---|---|
 | C interface between engine and C# | `Code/Include/OpenCryBridge/BridgeAbi.h` | works |
 | .NET host, no link-time dependency | `Code/Source/Host` | works |
-| Logging, console commands, variables through CryCommon | `Code/Source/Cry` | logging works in O3DE; the rest is checked: compiles |
+| Logging, console commands, variables through CryCommon | `Code/Source/Cry` | works in O3DE |
 | Creating entities, debug lines, collision geometry | `Code/Source/World` | works in O3DE |
 | O3DE system component and C# Script component | `Code/Source/Clients` | works in O3DE |
 | Lifecycle, properties, Roslyn builds, hot reload | `Managed/OpenCry.Managed` | works |
@@ -77,15 +79,19 @@ people you do not trust.
 | Showing the panels through LyShine | `../OpenCryBridgeUi` | works in O3DE |
 | Open stand-in for the closed ActionGraphs metadata | `Managed/OpenGraph.Metadata` | works; graphs do not run |
 | s&box sources, pinned commit, and their importer | `External/sbox`, `Scripts/import_sbox.py` | works |
-| s&box scene and prefab converter | `Scripts/convert_scene.py` | works; not yet opened in the Editor |
+| s&box scene and prefab converter | `Scripts/convert_scene.py` | works, its prefabs open in the Editor |
 | Header catalog, detection and installer | `Headers`, `Code/Include/OpenHeaders` | works |
 
 "Works" means covered by the tests in `Tests`, which run the real .NET runtime against a small fake
-world. "Checked" means less, see here:
+world. "Works in O3DE" means tried in O3DE itself, **on Linux only** (clang, profile, Vulkan in software):
 
-**Tried in O3DE itself, on Linux only:** a level in the game launcher (clang, profile, Vulkan in software) where scripts created and
-removed objects, hit the ground with a PhysX ray, found their way, drew debug lines and showed a Razor panel.
-**Not tried there yet:** mouse, keyboard and console commands in the launcher, the Editor, and Windows.
+- **Game launcher:** scripts created and removed objects, hit the ground with a PhysX ray, found their way and drew debug
+  lines. A Razor panel took mouse, keyboard and typed text. Commands ran from the console.
+- **Editor:** adding scripts, changing their properties with undo, saving and opening again, playing twice, changing code
+  while playing, the same panel and commands, and prefabs converted from s&box.
+
+**Not tried yet:** O3DE built on Windows. The .NET host, the C# side and the panels pass their tests as Windows programs,
+but under Wine and built with MinGW, not with Visual Studio.
 
 ### Panels
 
@@ -98,6 +104,26 @@ Fonts are binary files, so none are included. Put `.ttf` or `.otf` files in
 `Scripts/CSharp/fonts`. Otherwise a system font is used.
 
 As in s&box, `position: absolute` panels are painted over their siblings that have no position.
+
+Input also follows s&box. The cursor shows while a panel takes clicks, and the mouse then no longer turns the player. A click
+goes to the panel under the cursor, or to the game when there is none. While a text field is in use, keys do not reach the
+game. This holds for scripts and for O3DE's own components.
+
+### Scenes and prefabs from s&box
+
+```bash
+python3 Scripts/convert_scene.py start.scene ~/MyGame/Prefabs/Start.prefab
+```
+
+This keeps the object tree, names, transforms, what starts switched off, and your own C# components with their simple values.
+Everything else, such as models and lights, is listed in `Start.report.json`. Copy the game's C# files to
+`Scripts/CSharp` too: O3DE logs an error for each class that it does not find.
+
+### Known problems in O3DE
+
+- On Linux, O3DE misses a key that goes down and up within one frame.
+- O3DE's Python call `BuildComponentPropertyTreeEditor` crashes the Editor for components that exist only in the game, such as
+  C# Script. Use `GetComponentProperty` and `SetComponentProperty` instead.
 
 ### s&box libraries
 
@@ -156,7 +182,7 @@ Gem starts it, so no reports are sent.
 
 Suggested order for what comes next:
 
-1. Try the Editor, input and Windows. Fix what that shows.
+1. Build and try it on Windows with Visual Studio. Fix what that shows.
 2. Inspector: list classes and typed properties using `DescribeScripts`.
 3. Audio, animation, and spawning prefabs from C#.
 4. Networked properties over the Multiplayer Gem.

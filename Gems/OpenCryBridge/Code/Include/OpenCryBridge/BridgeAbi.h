@@ -16,10 +16,15 @@
 extern "C" {
 #endif
 
-#define OCB_ABI_VERSION 2u
+#define OCB_ABI_VERSION 3u
 
 typedef uint64_t OcbEntity;   /* AZ::EntityId value; 0 is "none" */
 typedef uint64_t OcbInstance; /* managed behaviour handle; 0 is "none" */
+
+/* What panels take from the game, for capture_input. */
+#define OCB_CAPTURE_CURSOR 1   /* shows the cursor, and mouse movement no longer turns the player */
+#define OCB_CAPTURE_MOUSE 2    /* the cursor is over a panel, which gets the buttons and the wheel */
+#define OCB_CAPTURE_KEYBOARD 4 /* a panel has the keyboard, for example a text field */
 
 typedef struct OcbVec3
 {
@@ -103,7 +108,7 @@ typedef struct OcbHostApi
     int32_t (*get_screen)(void* context, OcbScreen* out);
     /* Shows an RGBA image with straight alpha over the game until the next call. null hides it. */
     int32_t (*show_overlay)(void* context, const uint8_t* pixels, int32_t width, int32_t height);
-    void (*show_cursor)(void* context, int32_t visible);
+    void (*capture_input)(void* context, int32_t flags); /* OCB_CAPTURE_ flags. get_input leaves out what they take. */
 } OcbHostApi;
 
 /* Filled in by the managed runtime. */

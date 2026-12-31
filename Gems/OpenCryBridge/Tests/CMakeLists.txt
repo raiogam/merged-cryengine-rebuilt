@@ -13,6 +13,7 @@ add_executable(BridgeTests BridgeTests.cpp ${GEM}/Code/Source/Host/DotNetHost.cp
 target_include_directories(BridgeTests PRIVATE ${GEM}/Code/Include)
 target_compile_features(BridgeTests PRIVATE cxx_std_17)
 target_link_libraries(BridgeTests PRIVATE ${CMAKE_DL_LIBS})
+set_target_properties(BridgeTests PROPERTIES ENABLE_EXPORTS ON) # so .NET can see the functions this program must not lend it
 add_test(NAME Bridge COMMAND BridgeTests ${GEM}/Managed/bin/runtime ${GEM}/Samples/Scripts)
 
 add_test(NAME ConvertScene COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_convert_scene.py)

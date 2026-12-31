@@ -121,14 +121,14 @@ public static class ScriptRuntime
         list.Add(behaviour);
         var id = behaviour.InstanceId;
         Run(behaviour, behaviour.OnAwake);
-        if (behaviour.IsAlive) SetEnabled(id, true);
+        if (behaviour is { IsAlive: true, WantsEnabled: true }) SetEnabled(id, true);
         return behaviour;
     }
 
-    internal static Behaviour Add(Entity entity, Type type)
+    internal static Behaviour Add(Entity entity, Type type, bool enabled)
     {
         if (!entity.IsValid) throw new InvalidOperationException("The entity does not exist.");
-        var behaviour = Create(entity, type, null);
+        var behaviour = Create(entity, type, enabled ? null : """{"Enabled":"false"}""");
         if (behaviour.IsAlive) Added.Add(behaviour.InstanceId);
         return behaviour;
     }
@@ -169,6 +169,7 @@ public static class ScriptRuntime
     internal static bool SetEnabled(ulong id, bool enabled)
     {
         if (!Instances.TryGetValue(id, out var behaviour)) return false;
+        behaviour.WantsEnabled = enabled;
         if (behaviour.Active == enabled) return true;
         behaviour.Active = enabled;
         if (enabled) behaviour.Faulted = false;
