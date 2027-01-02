@@ -17,7 +17,7 @@ Linux:
 ```bash
 cd ~/o3de/Gems/OpenCryBridge
 cc Tools/*.c -lm -o ocb
-./ocb setup --engine ~/o3de --project ~/MyGame
+./ocb setup --project ~/MyGame
 ```
 
 Windows, in the "x64 Native Tools Command Prompt" of Visual Studio:
@@ -25,14 +25,26 @@ Windows, in the "x64 Native Tools Command Prompt" of Visual Studio:
 ```bat
 cd C:\o3de\Gems\OpenCryBridge
 cl /nologo /Feocb.exe Tools\*.c
-ocb setup --engine C:\o3de --project C:\MyGame
+ocb setup --project C:\MyGame
 ```
 
-This builds the C# side, writes the CMake files, registers and enables the Gems, and copies the samples to
-`<project>/Scripts/CSharp`. Run it again on each computer: nothing that it writes is in Git.
+This builds the C# side, writes the CMake files, adds the Gems to O3DE's list in `~/.o3de/o3de_manifest.json` and to
+`project.json`, and copies the samples to `<project>/Scripts/CSharp`. Run it again on each computer, because the CMake files
+and the built C# side are not in Git.
 
 O3DE builds Gems with CMake and reads nothing else. The source of those files is the table in `Tools/gems.c`. After adding
-or removing a C++ file, run `ocb cmake`. `ocb help` lists all commands. On Linux, write `./ocb`.
+or removing a C or C++ file, run `ocb cmake`. `ocb help` lists all commands. On Linux, write `./ocb`.
+
+### Python
+
+Nothing here is written in Python or needs it, and games do not load it. O3DE brings its own Python and uses it in two places:
+
+- **Its build.** O3DE fetches that Python by itself. It cannot be switched off.
+- **Its Editor**, which starts Python every time. For an Editor that does not, run
+  `ocb setup --project <project> --without-python`. This writes one setting, `Registry/without_python.editor.setreg`, to the
+  project. Delete that file to undo it. Without Python, the Editor's Python console and Gems with Python tools do not work.
+  The library file of Python has to stay, because O3DE links its Editor to it. Separate programs such as the Material
+  Editor still start Python.
 
 Rebuild your project. In the Editor, add **C# Script** to an entity and set **Class** to one of:
 
@@ -93,7 +105,7 @@ people you do not trust.
 | Showing the panels through LyShine | `../OpenCryBridgeUi` | works in O3DE |
 | Open stand-in for the closed ActionGraphs metadata | `Managed/OpenGraph.Metadata` | works; graphs do not run |
 | s&box sources, pinned commit | `External/sbox` | works |
-| `ocb`, in C: setup, CMake files, s&box importer, scene converter, tests | `Tools` | works; converted prefabs open in the Editor |
+| `ocb`, in C99: setup, CMake files, s&box importer, scene converter, tests | `Tools` | works; converted prefabs open in the Editor |
 | Header catalog, detection and installer | `Headers`, `Code/Include/OpenHeaders` | works |
 
 "Works" means covered by the tests in `Tests`, which run the real .NET runtime against a small fake
@@ -240,7 +252,7 @@ ocb setup
 ocb test
 ```
 
-They need a C and a C++ compiler and .NET, but not O3DE or CMake.
+They need a C and a C++ compiler and .NET, but not O3DE, CMake or Python.
 
 ## License
 

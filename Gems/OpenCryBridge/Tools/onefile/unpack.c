@@ -21,10 +21,10 @@
 #ifdef _WIN32
 #include <direct.h>
 #define MAKE_FOLDER(path) _mkdir(path)
-#define NEXT "  cl -nologo -Feocb.exe Tools\\*.c\n  ocb setup --engine <o3de> --project <your project>\n"
+#define NEXT "  cl -nologo -Feocb.exe Tools\\*.c\n  ocb setup --project <your project>\n"
 #else
 #define MAKE_FOLDER(path) mkdir(path, 0777)
-#define NEXT "  cc Tools/*.c -lm -o ocb\n  ./ocb setup --engine <o3de> --project <your project>\n"
+#define NEXT "  cc Tools/*.c -lm -o ocb\n  ./ocb setup --project <your project>\n"
 #endif
 
 /* For each file: a 0, its name, and its lines. Two 0 end the list. */

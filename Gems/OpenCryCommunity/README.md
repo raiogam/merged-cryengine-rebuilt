@@ -10,7 +10,7 @@ that are really open source, ported to O3DE. No Crytek code, no FMOD, no Oculus 
 | Editor themes: Darkeum, ManjaroMix, Medize, MyWatch, VisualScript | Open the **Editor Themes** pane from the Tools menu, or write `ed_theme Darkeum` in the console. `ed_theme` alone brings back O3DE's look |
 
 Copy the folder into the `Gems` folder of O3DE, beside `OpenCryBridge`, and follow the README there. Its tool writes the
-CMake files of this Gem too, and enables it. The effect adds its passes after `PostProcessPass` in every main pipeline
+CMake files of this Gem too, and adds it to your project. The effect adds its passes after `PostProcessPass` in every main pipeline
 that has one. No pipeline file changes. The effect limits colors to 0 to 1, so it is not for HDR displays.
 
 On a test picture the ported shader gives the same pixels as the original without CryEngine's voxel lighting. The default

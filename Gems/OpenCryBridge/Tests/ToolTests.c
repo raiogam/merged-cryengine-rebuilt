@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 OR MIT */
-/* Tests of the tool: the scene converter, and the JSON and SHA-256 code below it. */
+/* Tests of the tool: the scene converter, adding Gems to a project, and the JSON and SHA-256 code below them. */
 #include "../Tools/ocb.h"
 
 #include <math.h>
@@ -184,6 +184,44 @@ static void TestOtherFiles(void)
     CHECK(!Convert("[1]", JsonNew(JSON_ARRAY)));
 }
 
+static void TestProject(void)
+{
+    /* What "ocb setup" does to the lists of O3DE, in the same way as O3DE's own programs. */
+    static const struct
+    {
+        const char* before;
+        const char* after;
+    } folders[] = {
+        { "{}", "{\"external_subdirectories\": [\"/Gems/Cry\"]}" },
+        { "{\"x\": 1, \"external_subdirectories\": [\"/a\", \"/Gems/Cry\", \"/Gems/Cry2\"], \"y\": 2}",
+          "{\"x\": 1, \"external_subdirectories\": [\"/Gems/Cry\", \"/a\", \"/Gems/Cry2\"], \"y\": 2}" },
+    }, gems[] = {
+        { "{\"project_name\": \"x\"}", "{\"project_name\": \"x\", \"gem_names\": [\"Cry\"]}" },
+        { "{\"gem_names\": [\"Atom\", \"CryX\", \"Zeta\"], \"y\": 2}", "{\"gem_names\": [\"Atom\", \"Cry\", \"CryX\", \"Zeta\"], \"y\": 2}" },
+        { "{\"gem_names\": [\"Cry\", \"Cry>=1.0\", {\"name\": \"Cry\", \"optional\": true}]}", "{\"gem_names\": [\"Cry\"]}" },
+        { "{\"gem_names\": [{\"name\": \"Atom\", \"optional\": true}, {\"name\": \"Zeta\"}]}",
+          "{\"gem_names\": [{\"name\": \"Atom\", \"optional\": true}, \"Cry\", {\"name\": \"Zeta\"}]}" },
+        { "{\"gem_names\": [\"Zeta\", \"Atom\", \"Cry~=2.0\", \"B\", \"Cry\"]}", "{\"gem_names\": [\"Zeta\", \"Atom\", \"Cry\", \"B\"]}" },
+    };
+    size_t i;
+    for (i = 0; i < COUNT(folders); ++i)
+    {
+        const char* error;
+        Json* manifest = ReadJson(folders[i].before, &error);
+        AddFolder(manifest, "/Gems/Cry");
+        CHECK(Same(manifest, folders[i].after));
+    }
+    for (i = 0; i < COUNT(gems); ++i)
+    {
+        const char* error;
+        Json* project = ReadJson(gems[i].before, &error);
+        AddGem(project, "Cry");
+        CHECK(Same(project, gems[i].after));
+        AddGem(project, "Cry");
+        CHECK(Same(project, gems[i].after));
+    }
+}
+
 static void TestJson(void)
 {
     /* What is written stays as it was: the order, the numbers and the characters. */
@@ -248,6 +286,7 @@ int main(int count, char** arguments)
     TestScene();
     TestDisabled();
     TestOtherFiles();
+    TestProject();
     TestJson();
     TestSha256();
     printf("%d tool tests failed\n", failures);

@@ -248,18 +248,41 @@ bool IsFile(const char* path)
     return attributes != INVALID_FILE_ATTRIBUTES && !(attributes & FILE_ATTRIBUTE_DIRECTORY);
 }
 
+/* With the capitals that the disk has, as the Python programs of O3DE write them. */
+static char* TruePath(const wchar_t* path, DWORD size, DWORD capacity)
+{
+    wchar_t found[32768] = L"";
+    HANDLE file;
+    if (size == 0 || size >= capacity) return Format("?");
+    file = CreateFileW(path, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+    if (file == INVALID_HANDLE_VALUE) return Narrow(path);
+    size = GetFinalPathNameByHandleW(file, found, COUNT(found), 0);
+    CloseHandle(file);
+    /* The answer starts with \\?\ and can also be the place behind a link. Only the capitals are of use here. */
+    return size > 4 && size < COUNT(found) && SamePath(Narrow(found + 4), Narrow(path)) ? Narrow(found + 4) : Narrow(path);
+}
+
 static char* ProgramPath(void)
 {
     wchar_t path[32768];
-    DWORD size = GetModuleFileNameW(NULL, path, COUNT(path));
-    return size > 0 && size < COUNT(path) ? Narrow(path) : Format("?");
+    return TruePath(path, GetModuleFileNameW(NULL, path, COUNT(path)), COUNT(path));
 }
 
 static char* CurrentFolder(void)
 {
     wchar_t path[32768];
-    DWORD size = GetCurrentDirectoryW(COUNT(path), path);
-    return size > 0 && size < COUNT(path) ? Narrow(path) : Format("?");
+    return TruePath(path, GetCurrentDirectoryW(COUNT(path), path), COUNT(path));
+}
+
+bool SamePath(const char* a, const char* b)
+{
+    return CompareStringOrdinal(Wide(a), -1, Wide(b), -1, TRUE) == CSTR_EQUAL;
+}
+
+const char* HomeFolder(void)
+{
+    const wchar_t* home = _wgetenv(L"USERPROFILE");
+    return home ? Narrow(home) : "";
 }
 
 #else
@@ -324,6 +347,17 @@ static char* CurrentFolder(void)
 {
     char path[4096];
     return Format("%s", getcwd(path, sizeof(path)) ? path : "");
+}
+
+bool SamePath(const char* a, const char* b)
+{
+    return strcmp(a, b) == 0;
+}
+
+const char* HomeFolder(void)
+{
+    const char* home = getenv("HOME");
+    return home ? home : "";
 }
 
 #endif
@@ -439,11 +473,10 @@ const char* FolderOf(const char* gem)
 
 #ifdef _WIN32
 
-/* The reverse of how Windows programs split their command line: a \ counts double in front of a quote.
-   The quotes also keep & and the like from ending a command of a batch file, such as o3de.bat. */
+/* The reverse of how Windows programs split their command line: a \ counts double in front of a quote. */
 static void AddQuoted(Text* line, const char* argument)
 {
-    bool quote = !*argument || strpbrk(argument, " \t\"&^()");
+    bool quote = !*argument || strpbrk(argument, " \t\"");
     size_t slashes = 0;
     if (line->size) AddBytes(line, " ", 1);
     if (quote) AddBytes(line, "\"", 1);

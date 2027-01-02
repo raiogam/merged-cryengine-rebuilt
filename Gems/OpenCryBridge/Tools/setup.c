@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 OR MIT */
-/* Builds the C# side of the Gem, and adds the Gems to a project. */
+/* Builds the C# side of the Gem and makes the Gems ready for O3DE. */
 #include "ocb.h"
 
 #include <stdlib.h>
@@ -12,10 +12,8 @@
 #endif
 #ifdef _WIN32
 #define NATIVE "runtimes/win-" MACHINE "/native/"
-#define O3DE "scripts/o3de.bat"
 #else
 #define NATIVE "runtimes/linux-" MACHINE "/native/"
-#define O3DE "scripts/o3de.sh"
 #endif
 
 /* What a later project adds: its libraries and the files of its user interface. */
@@ -54,15 +52,18 @@ static void BuildManaged(const char* name, const char* runtime)
     }
 }
 
-static void AddToProject(const char* gem, const char* engine, const char* project)
+static void CopySamples(const char* project)
 {
-    const char* cli = Format("%s/" O3DE, engine);
-    if (!IsFolder(FolderOf(gem))) return;
-    MustRun(NULL, ARGUMENTS(cli, "register", "--gem-path", FolderOf(gem)));
-    MustRun(NULL, ARGUMENTS(cli, "enable-gem", "--gem-name", gem, "--project-path", project));
+    const char *from = Format("%s/Samples/Scripts", GemFolder()), *to = Format("%s/Scripts/CSharp", project);
+    Names files;
+    size_t i;
+    if (IsFolder(to)) return;
+    files = ListFiles(from);
+    for (i = 0; i < files.count; ++i) Copy(Format("%s/%s", from, files.items[i]), Format("%s/%s", to, files.items[i]));
+    printf("Sample scripts are in %s\n", to);
 }
 
-void Setup(bool withSbox, const char* sboxSource, const char* engine, const char* project)
+void Setup(bool withSbox, const char* sboxSource, const char* project, bool withPython)
 {
     const char* runtime = Format("%s/Managed/bin/runtime", GemFolder());
     Text version = { 0 };
@@ -70,8 +71,7 @@ void Setup(bool withSbox, const char* sboxSource, const char* engine, const char
     {
         Fail("The .NET SDK (10 or newer) is not installed. On Ubuntu: sudo apt install dotnet-sdk-10.0");
     }
-    if (engine && !IsFile(Format("%s/" O3DE, engine))) Fail("%s is no O3DE folder: it has no " O3DE ".", engine);
-    if (project && !IsFile(Format("%s/project.json", project))) Fail("%s is no O3DE project: it has no project.json.", project);
+    if (project) CheckProject(project);
 
     if (withSbox && (sboxSource || !HasSbox())) ImportSbox(sboxSource, "net10.0");
     Remove(runtime);
@@ -83,20 +83,16 @@ void Setup(bool withSbox, const char* sboxSource, const char* engine, const char
     }
     WriteCMake();
 
-    if (engine)
+    if (project && withSbox)
     {
-        const char *samples = Format("%s/Samples/Scripts", GemFolder()), *scripts = Format("%s/Scripts/CSharp", project);
-        AddToProject("OpenCryBridge", engine, project);
-        /* Shows the panels, so it has no use without the s&box libraries. */
-        if (withSbox) AddToProject("OpenCryBridgeUi", engine, project);
-        AddToProject("OpenCryCommunity", engine, project);
-        if (withSbox && !IsFolder(scripts))
-        {
-            Names files = ListFiles(samples);
-            size_t i;
-            for (i = 0; i < files.count; ++i) Copy(Format("%s/%s", samples, files.items[i]), Format("%s/%s", scripts, files.items[i]));
-            printf("Sample scripts are in %s\n", scripts);
-        }
+        AddToProject(project, ARGUMENTS("OpenCryBridge", "OpenCryBridgeUi", "OpenCryCommunity"));
+        CopySamples(project);
     }
+    else if (project)
+    {
+        /* OpenCryBridgeUi and the samples need the s&box libraries. */
+        AddToProject(project, ARGUMENTS("OpenCryBridge", "OpenCryCommunity"));
+    }
+    if (project && !withPython) StopPython(project);
     printf("Done. Build your O3DE project, then add a 'C# Script' component to an entity.\n");
 }

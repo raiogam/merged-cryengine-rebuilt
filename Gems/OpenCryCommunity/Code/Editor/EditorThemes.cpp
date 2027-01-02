@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 // Themes for the Editor of O3DE: the pane Tools > Editor Themes, and "ed_theme <name>" in the console.
 // A theme lasts until the Editor closes. Any other .qss file in Editor/Themes shows up too.
+#include "ThemeText.h"
+
 #include <AzCore/Console/IConsole.h>
 #include <AzCore/IO/FileIO.h>
 #include <AzCore/Module/Module.h>
@@ -12,7 +14,6 @@
 #include <QDir>
 #include <QFile>
 #include <QListWidget>
-#include <QRegularExpression>
 #include <QTimer>
 
 namespace OpenCryCommunity
@@ -28,47 +29,18 @@ namespace OpenCryCommunity
         return ThemeFolder().entryList({ "*.qss" }, QDir::Files, QDir::Name).replaceInStrings(".qss", "");
     }
 
-    // The themes were made for plain Qt programs. This takes out what spoils the Editor and returns the rest.
-    static QString Fit(QString theme)
+    static QString Fit(const QByteArray& theme)
     {
-        theme.remove(QRegularExpression(R"(/\*.*?\*/)", QRegularExpression::DotMatchesEverythingOption));
-
-        // Pictures that did not come with the theme. Without this, the arrows of the Editor vanish.
-        static const QRegularExpression pictures(R"re([\w-]*image\s*:\s*url\(\s*["']?(.*?)["']?\s*\)\s*;?)re");
-        QRegularExpressionMatch picture;
-        for (qsizetype at = 0; (at = theme.indexOf(pictures, at, &picture)) >= 0;)
+        const auto isFile = [](const char* path) { return QFile::exists(QString::fromUtf8(path)); };
+        const auto isDark = [](const char* text)
         {
-            if (QFile::exists(picture.captured(1)))
-            {
-                at = picture.capturedEnd();
-            }
-            else
-            {
-                theme.remove(at, picture.capturedLength());
-            }
-        }
-
-        static const QRegularExpression labels(R"(\bQLabel\s*\{[^{}]*?(?<![\w-])color\s*:\s*([^;}]*))");
-        const QRegularExpressionMatch label = labels.match(theme);
-        const QColor color(label.captured(1).trimmed());
-        // Tool buttons and check boxes are the Editor's icons: arrows, eyes, locks and switches.
-        QString drop = "QToolButton|QCheckBox";
-        if (color.isValid() && color.lightness() < 128)
-        {
-            // The icons and the names in the lists are always white. In a light theme, what is behind them stays dark.
-            drop += "|QWidget|QLabel|QToolBar|QStatusBar";
-        }
-        else if (label.hasMatch())
-        {
-            // What has no colour of its own is written in the one of the labels.
-            static const QRegularExpression widgets(R"(\bQWidget\s*\{[^{}]*\})");
-            if (const QRegularExpressionMatch widget = widgets.match(theme); widget.hasMatch())
-            {
-                theme.insert(widget.capturedEnd() - 1, "; color: " + label.captured(1) + " ");
-            }
-        }
-        theme.remove(QRegularExpression(QString(R"([^{}]*\b(%1)\b[^{}]*\{[^{}]*\})").arg(drop)));
-        return theme + "\nQToolButton, QCheckBox { background-color: transparent }";
+            const QColor color(QString::fromUtf8(text).trimmed());
+            return color.isValid() && color.lightness() < 128;
+        };
+        char* fitted = FitTheme(theme.constData(), isFile, isDark);
+        const QString result = QString::fromUtf8(fitted);
+        free(fitted);
+        return result;
     }
 
     // Without a name, this brings back the look of O3DE.
@@ -83,7 +55,7 @@ namespace OpenCryCommunity
             return;
         }
         // The theme goes after O3DE's own style, so that what it does not mention keeps its look.
-        qApp->setStyleSheet(name.isEmpty() ? original : original + "\n" + Fit(QString::fromUtf8(file.readAll())));
+        qApp->setStyleSheet(name.isEmpty() ? original : original + "\n" + Fit(file.readAll()));
         // The cards in the Inspector do not notice by themselves that their rows now have another height.
         QTimer::singleShot(100, qApp, []
             {

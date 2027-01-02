@@ -81,6 +81,10 @@ Names ListFiles(const char* folder);
 const char* GemFolder(void);
 /* The folder of any of the Gems, which lie side by side. */
 const char* FolderOf(const char* gem);
+/* The folder of the user, which holds .o3de. */
+const char* HomeFolder(void);
+/* On Windows, capitals make no difference. */
+bool SamePath(const char* a, const char* b);
 
 #define ARGUMENTS(...) ((const char* const[]){ __VA_ARGS__, NULL })
 /* Runs a program in the folder, or in the current one for NULL. Returns its exit code, or -1 when it did not start.
@@ -135,7 +139,15 @@ int JsonCount(const Json* value);
 /* gems.c */
 void WriteCMake(void);
 /* setup.c */
-void Setup(bool withSbox, const char* sboxSource, const char* engine, const char* project);
+void Setup(bool withSbox, const char* sboxSource, const char* project, bool withPython);
+/* project.c. The first two change what was read from o3de_manifest.json and project.json. */
+void AddFolder(Json* manifest, const char* folder);
+void AddGem(Json* project, const char* gem);
+/* Ends the program when the project or O3DE's list of folders cannot be used. */
+void CheckProject(const char* project);
+void AddToProject(const char* project, const char* const* gems);
+/* Writes the setting with which the Editor leaves its Python out. */
+void StopPython(const char* project);
 /* sbox.c */
 void ImportSbox(const char* source, const char* framework);
 void BuildSbox(void);

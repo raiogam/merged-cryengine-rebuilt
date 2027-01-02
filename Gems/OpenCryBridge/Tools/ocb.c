@@ -4,11 +4,12 @@
 static const char help[] =
     "The tool of OpenCryBridge.\n"
     "\n"
-    "ocb setup [--engine <o3de> --project <project>] [--without-sbox] [--sbox-source <checkout>]\n"
-    "    Build the C# side and write the CMake files that O3DE reads. With --engine and --project, also register and\n"
-    "    enable the Gems and copy the sample scripts. The s&box sources come with the Gem in External/sbox. When that\n"
-    "    folder is missing, they are fetched from GitHub first. --sbox-source imports them again from a checkout of\n"
-    "    sbox-public, --without-sbox builds only the C# scripting itself.\n"
+    "ocb setup [--project <project> [--without-python]] [--without-sbox] [--sbox-source <checkout>]\n"
+    "    Build the C# side and write the CMake files that O3DE reads. With --project, also add the Gems to that O3DE\n"
+    "    project and copy the sample scripts. With --without-python, O3DE's Editor no longer starts its Python for that\n"
+    "    project. The s&box sources come with the Gem in External/sbox. When that folder is missing, they are fetched\n"
+    "    from GitHub first. --sbox-source imports them again from a checkout of sbox-public, --without-sbox builds only\n"
+    "    the C# scripting itself.\n"
     "\n"
     "ocb cmake\n"
     "    Only write the CMake files. Needed after adding or removing a C++ file.\n"
@@ -115,12 +116,12 @@ int main(int count, char** items)
 
     if (strcmp(command, "setup") == 0)
     {
-        bool withSbox = !Flag(&arguments, "--without-sbox");
-        const char* source = Option(&arguments, "--sbox-source");
-        const char *engine = Option(&arguments, "--engine"), *project = Option(&arguments, "--project");
+        bool withSbox = !Flag(&arguments, "--without-sbox"), withPython = !Flag(&arguments, "--without-python");
+        const char *source = Option(&arguments, "--sbox-source"), *project = Option(&arguments, "--project");
+        Option(&arguments, "--engine"); /* had to be there as long as this used the Python programs of O3DE */
         Expect(&arguments, 0, "only options");
-        if (!engine != !project) Fail("--engine and --project go together.");
-        Setup(withSbox, source, engine, project);
+        if (!withPython && !project) Fail("--without-python needs --project.");
+        Setup(withSbox, source, project, withPython);
     }
     else if (strcmp(command, "cmake") == 0)
     {

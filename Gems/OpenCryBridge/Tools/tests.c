@@ -7,10 +7,12 @@
 static const struct
 {
     const char* name;
-    const char* sources[6];
+    const char* sources[8];
 } tests[] = {
     { "HeadersTests", { "Tests/HeadersTests.c", "Tests/PosixCpp.cpp", "Code/Source/OpenHeaders/OpenHeaders.c" } },
-    { "ToolTests", { "Tests/ToolTests.c", "Tools/scene.c", "Tools/json.c", "Tools/sha256.c", "Tools/system.c" } },
+    { "ToolTests", { "Tests/ToolTests.c", "Tools/scene.c", "Tools/project.c", "Tools/json.c", "Tools/sha256.c",
+                     "Tools/system.c" } },
+    { "ThemeTests", { "../OpenCryCommunity/Tests/ThemeTests.c", "../OpenCryCommunity/Code/Editor/ThemeText.c" } },
     { "BridgeTests", { "Tests/BridgeTests.cpp", "Code/Source/Host/DotNetHost.cpp" } },
 };
 
@@ -72,22 +74,23 @@ static void Build(const char* program, const char* const* sources)
 
 void RunTests(void)
 {
-    bool passed[COUNT(tests)];
+    const char* results[COUNT(tests)];
     unsigned failures = 0;
     size_t i;
     if (!IsFolder(Format("%s/Managed/bin/runtime", GemFolder()))) Fail("Run \"ocb setup\" first. The tests need the C# side.");
     for (i = 0; i < COUNT(tests); ++i)
     {
         const char *program = Format("build/%s" EXE, tests[i].name), *path = Format("%s/%s", GemFolder(), program);
+        results[i] = "not there";
+        if (!IsFile(Format("%s/%s", GemFolder(), tests[i].sources[0]))) continue; /* OpenCryCommunity was not copied */
         MakeFoldersAbove(path);
         Build(program, tests[i].sources);
-        passed[i] = Run(GemFolder(), NULL, ARGUMENTS(path, "Managed/bin/runtime", "Samples/Scripts")) == 0;
+        results[i] = "passed";
+        if (Run(GemFolder(), NULL, ARGUMENTS(path, "Managed/bin/runtime", "Samples/Scripts")) == 0) continue;
+        results[i] = "FAILED";
+        ++failures;
     }
     printf("\n");
-    for (i = 0; i < COUNT(tests); ++i)
-    {
-        printf("%-14s%s\n", tests[i].name, passed[i] ? "passed" : "FAILED");
-        failures += !passed[i];
-    }
+    for (i = 0; i < COUNT(tests); ++i) printf("%-14s%s\n", tests[i].name, results[i]);
     if (failures) Fail("%u of %u test programs failed.", failures, (unsigned)COUNT(tests));
 }

@@ -11,8 +11,9 @@ Open source parts of [s&box](https://github.com/Facepunch/sbox-public) for
 
 O3DE owns the world. Its own CryEngine-derived layers, CryCommon and LyShine, are the middle. No O3DE file is changed.
 
-There is no Python and no CMake file here. `ocb`, a tool in plain C, does that work. O3DE itself can only read CMake files,
-so `ocb setup` writes them on your computer.
+There is no Python and no CMake file here. `ocb`, a tool in C99, does that work. O3DE has both of its own: it can only read
+CMake files, so `ocb setup` writes them on your computer, and its build and its Editor use the Python that comes with O3DE.
+Games run without Python. So does the Editor, if you add `--without-python` to the setup command below.
 
 ## Copy and paste into O3DE
 
@@ -23,13 +24,13 @@ so `ocb setup` writes them on your computer.
    ```bash
    # Linux
    cc Tools/*.c -lm -o ocb
-   ./ocb setup --engine <o3de> --project <your project>
+   ./ocb setup --project <your project>
    ```
 
    ```bat
    rem Windows, in the "x64 Native Tools Command Prompt" of Visual Studio
    cl /nologo /Feocb.exe Tools\*.c
-   ocb setup --engine <o3de> --project <your project>
+   ocb setup --project <your project>
    ```
 
 4. Rebuild the project.
