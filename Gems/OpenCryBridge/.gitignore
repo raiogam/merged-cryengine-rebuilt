@@ -1,7 +1,9 @@
-# Build output. External/ holds the imported s&box sources and is committed.
+# Build output. External/sbox holds the imported s&box sources and is committed.
 bin/
 obj/
 build/
 build.log
-__pycache__/
-logs/
+/External/download/
+/ocb
+/ocb.exe
+*.obj

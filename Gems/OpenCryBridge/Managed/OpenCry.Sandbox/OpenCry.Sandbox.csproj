@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Needs the libraries that Scripts/import_sbox.py fetches and builds. -->
+  <!-- Needs the sources in External/sbox, which "ocb import-sbox" fetches. -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>Sandbox</RootNamespace>

@@ -7,18 +7,32 @@ Source 2, CryEngine itself and closed packages are not used.
 
 ## Install
 
-You need O3DE, Python 3, Git, and the .NET 10 SDK or newer.
+You need O3DE and its compiler, Git, and the .NET 10 SDK or newer.
 
-Copy the folders `OpenCryBridge` and `OpenCryBridgeUi` into the `Gems` folder of O3DE, or keep them
-side by side anywhere else. No O3DE file is changed. Then:
+Copy the folders `OpenCryBridge`, `OpenCryBridgeUi` and `OpenCryCommunity` into the `Gems` folder of O3DE, or keep them
+side by side anywhere else. No O3DE file is changed. Then build `ocb`, the tool of this Gem, and run its setup.
+
+Linux:
 
 ```bash
 cd ~/o3de/Gems/OpenCryBridge
-python3 Scripts/setup.py --engine ~/o3de --project ~/MyGame
+cc Tools/*.c -lm -o ocb
+./ocb setup --engine ~/o3de --project ~/MyGame
 ```
 
-This builds the C# side, registers and enables both Gems, and copies the samples to
-`<project>/Scripts/CSharp`. Run it again on each computer: the C# build output is not in Git.
+Windows, in the "x64 Native Tools Command Prompt" of Visual Studio:
+
+```bat
+cd C:\o3de\Gems\OpenCryBridge
+cl /nologo /Feocb.exe Tools\*.c
+ocb setup --engine C:\o3de --project C:\MyGame
+```
+
+This builds the C# side, writes the CMake files, registers and enables the Gems, and copies the samples to
+`<project>/Scripts/CSharp`. Run it again on each computer: nothing that it writes is in Git.
+
+O3DE builds Gems with CMake and reads nothing else. The source of those files is the table in `Tools/gems.c`. After adding
+or removing a C++ file, run `ocb cmake`. `ocb help` lists all commands. On Linux, write `./ocb`.
 
 Rebuild your project. In the Editor, add **C# Script** to an entity and set **Class** to one of:
 
@@ -57,7 +71,7 @@ DebugDraw.Path(path, Color.Yellow);
 
 To start a script switched off, add the property `Enabled` with the value `false`.
 
-Only want C#? `setup.py --without-sbox` leaves the s&box libraries out. Scripts then derive from
+Only want C#? `ocb setup --without-sbox` leaves the s&box libraries out. Scripts then derive from
 `Behaviour`, mark members `[Exposed]`, and use O3DE units directly.
 
 **Scripts are trusted code.** They run with the full rights of the game. Do not load scripts from
@@ -78,8 +92,8 @@ people you do not trust.
 | s&box panels: Razor, SCSS, layout, input, text | `Managed/OpenCry.UI` | works, painted on the CPU with Skia |
 | Showing the panels through LyShine | `../OpenCryBridgeUi` | works in O3DE |
 | Open stand-in for the closed ActionGraphs metadata | `Managed/OpenGraph.Metadata` | works; graphs do not run |
-| s&box sources, pinned commit, and their importer | `External/sbox`, `Scripts/import_sbox.py` | works |
-| s&box scene and prefab converter | `Scripts/convert_scene.py` | works, its prefabs open in the Editor |
+| s&box sources, pinned commit | `External/sbox` | works |
+| `ocb`, in C: setup, CMake files, s&box importer, scene converter, tests | `Tools` | works; converted prefabs open in the Editor |
 | Header catalog, detection and installer | `Headers`, `Code/Include/OpenHeaders` | works |
 
 "Works" means covered by the tests in `Tests`, which run the real .NET runtime against a small fake
@@ -90,8 +104,8 @@ world. "Works in O3DE" means tried in O3DE itself, **on Linux only** (clang, pro
 - **Editor:** adding scripts, changing their properties with undo, saving and opening again, playing twice, changing code
   while playing, the same panel and commands, and prefabs converted from s&box.
 
-**Not tried yet:** O3DE built on Windows. The .NET host, the C# side and the panels pass their tests as Windows programs,
-but under Wine and built with MinGW, not with Visual Studio.
+**Not tried yet:** O3DE built on Windows. The .NET host, the C# side, the panels and `ocb` pass their tests as Windows
+programs, but under Wine and built with MinGW, not with Visual Studio.
 
 ### Panels
 
@@ -112,7 +126,7 @@ game. This holds for scripts and for O3DE's own components.
 ### Scenes and prefabs from s&box
 
 ```bash
-python3 Scripts/convert_scene.py start.scene ~/MyGame/Prefabs/Start.prefab
+ocb convert-scene start.scene ~/MyGame/Prefabs/Start.prefab
 ```
 
 This keeps the object tree, names, transforms, what starts switched off, and your own C# components with their simple values.
@@ -203,9 +217,9 @@ Suggested order for what comes next:
 ```
 
 ```bash
-python3 Scripts/install_headers.py --list
-python3 Scripts/install_headers.py --all --apt --run   # Ubuntu and Debian
-python3 Scripts/install_headers.py png.h --vcpkg       # any platform
+ocb headers --list
+ocb headers --all --apt --run   # Ubuntu and Debian
+ocb headers png.h --vcpkg       # any platform
 ```
 
 Libraries come from package managers because a header is useless without its matching library. GPL
@@ -215,16 +229,18 @@ on how to reach them. License and package columns are a guide: check them before
 
 ## One-file text version
 
-`python3 Scripts/pack_text.py OpenCryBridge.onefile.py` writes all three Gems, without `External/sbox`, as one text file.
-Paste it anywhere, save it, and run `python3 OpenCryBridge.onefile.py ~/o3de/Gems`. `setup.py` then fetches the s&box
-sources from GitHub.
+`ocb pack OpenCryBridge.onefile.c` writes all three Gems, without `External/sbox`, as one C file. Paste it anywhere and save
+it. `cc OpenCryBridge.onefile.c -o unpack` builds it, and `./unpack ~/o3de/Gems` creates the folders. `ocb setup` then
+fetches the s&box sources from GitHub.
 
 ## Tests
 
 ```bash
-python3 Scripts/setup.py
-cmake -B build && cmake --build build && ctest --test-dir build --output-on-failure
+ocb setup
+ocb test
 ```
+
+They need a C and a C++ compiler and .NET, but not O3DE or CMake.
 
 ## License
 

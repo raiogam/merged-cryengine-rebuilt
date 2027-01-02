@@ -7,10 +7,10 @@ that are really open source, ported to O3DE. No Crytek code, no FMOD, no Oculus 
 |---|---|
 | Comics effect: ink outlines, brightness steps, hatching | `r_comics 1` in the console. `r_comicsBlend`, `r_comicsLevels`, `r_comicsSaturation`, `r_comicsHatching`, `r_comicsOutline`, `r_comicsOutlineWidth`, `r_comicsEdgeThreshold` and `r_comicsTint` adjust it |
 | Simplex noise in 2D, 3D and 4D for shaders | `#include <OpenCryCommunity/SimplexNoise.azsli>`, then `SimplexNoise(p)` |
-| Editor themes: Darkeum, ManjaroMix, Medize, MyWatch, VisualScript | Enable the QtForPython Gem. Open the **Editor Themes** pane from the Tools menu, or run `import open_cry_themes; open_cry_themes.apply("Darkeum")` |
+| Editor themes: Darkeum, ManjaroMix, Medize, MyWatch, VisualScript | Open the **Editor Themes** pane from the Tools menu, or write `ed_theme Darkeum` in the console. `ed_theme` alone brings back O3DE's look |
 
-Copy the folder into the `Gems` folder of O3DE and enable `OpenCryCommunity` for your project.
-`OpenCryBridge/Scripts/setup.py` does it too. The effect adds its passes after `PostProcessPass` in every main pipeline
+Copy the folder into the `Gems` folder of O3DE, beside `OpenCryBridge`, and follow the README there. Its tool writes the
+CMake files of this Gem too, and enables it. The effect adds its passes after `PostProcessPass` in every main pipeline
 that has one. No pipeline file changes. The effect limits colors to 0 to 1, so it is not for HDR displays.
 
 On a test picture the ported shader gives the same pixels as the original without CryEngine's voxel lighting. The default

@@ -1,6 +1,6 @@
 {
     "gem_name": "OpenCryBridge",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "display_name": "OpenCry Bridge (C# and s&box libraries)",
     "license": "Apache-2.0 OR MIT",
     "license_url": "https://opensource.org/licenses/MIT",
@@ -12,7 +12,7 @@
     "user_tags": ["Scripting", "CSharp", "sbox", "Interop"],
     "platforms": ["Linux", "Windows"],
     "icon_path": "",
-    "requirements": "The .NET 10 SDK. Run Scripts/setup.py once before building.",
+    "requirements": "The .NET 10 SDK. Build the tool in the folder Tools and run its setup command once before building.",
     "documentation_url": "",
     "dependencies": [],
     "repo_uri": "",

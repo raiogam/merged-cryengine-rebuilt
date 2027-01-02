@@ -116,7 +116,7 @@ internal sealed class ScriptSource(string path)
             yield return CSharpSyntaxTree.ParseText(SourceText.From(text, Encoding.UTF8), options, file);
             yield break;
         }
-        if (Razor.Value is not { } razor) throw new InvalidOperationException($"{file} needs the s&box libraries. Run Scripts/setup.py.");
+        if (Razor.Value is not { } razor) throw new InvalidOperationException($"{file} needs the s&box libraries. Run \"ocb setup\".");
 
         var generated = CSharpSyntaxTree.ParseText(SourceText.From(razor(text, file), Encoding.UTF8), options, file + ".g.cs");
         yield return generated;

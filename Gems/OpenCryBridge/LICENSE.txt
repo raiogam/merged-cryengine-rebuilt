@@ -5,10 +5,9 @@ OpenCryBridge is available under either of these licenses, at your choice:
 
 This matches Open 3D Engine. SPDX-License-Identifier: Apache-2.0 OR MIT
 
-Scripts/import_sbox.py downloads s&box sources, Copyright (c) 2025 Facepunch Studios Ltd, which are
-MIT-licensed, and stores their license beside them in External/sbox. They are not part of this
-repository. If you distribute a build that contains them, include External/sbox/LICENSE.md and the
-notices in External/sbox/thirdpartylegalnotices.
+OpenCryBridge/External/sbox holds s&box sources, Copyright (c) 2025 Facepunch Studios Ltd, which are
+MIT-licensed. If you distribute a build that contains them, include LICENSE.md and the folder
+thirdpartylegalnotices from there.
 
 ----------------------------------------------------------------------------------------------------
 MIT License

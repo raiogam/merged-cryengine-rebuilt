@@ -1,1 +1,4 @@
-__pycache__/
+logs/
+# Written by "ocb setup" for O3DE
+/Gems/*/CMakeLists.txt
+/Gems/*/Code/*_files.cmake

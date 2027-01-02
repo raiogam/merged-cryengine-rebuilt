@@ -192,7 +192,7 @@ namespace OpenCryBridge
         std::error_code error;
         if (!fs::exists(assembly, error) || !fs::exists(config, error))
         {
-            return Fail("OpenCry.Managed was not found in " + runtimeDirectory.string() + ". Run Scripts/setup.py first.");
+            return Fail("OpenCry.Managed was not found in " + runtimeDirectory.string() + ". Run \"ocb setup\" first.");
         }
 
         if (!g_loadAssembly)

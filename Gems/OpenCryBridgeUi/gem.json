@@ -1,6 +1,6 @@
 {
     "gem_name": "OpenCryBridgeUi",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "display_name": "OpenCry Bridge UI (s&box panels through LyShine)",
     "license": "Apache-2.0 OR MIT",
     "license_url": "https://opensource.org/licenses/MIT",

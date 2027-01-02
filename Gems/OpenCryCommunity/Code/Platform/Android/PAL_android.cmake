@@ -1,3 +1,0 @@
-# SPDX-License-Identifier: Apache-2.0 OR MIT
-
-set(PAL_TRAIT_OPENCRYCOMMUNITY_SUPPORTED FALSE)
